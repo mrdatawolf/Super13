@@ -140,6 +140,7 @@ gets all of its own time.
   detail: the picture runs down wet glass, and a wiper clears it.
 - `"lightning"`: bolts strike the first, then a large one from the side leaves the second in a
   flash. The screen flashes at most twice a second.
+- `"blossoms"`: cherry blossoms drift past, and the second appears behind them.
 
 `titles` lists names that belong to the franchise even when `match` isn't in
 the title. Pausing shows `splash`. The first matching entry wins, so keep

@@ -6,9 +6,11 @@ Each one draws on img, a blank picture of the same size as old and new. t goes
 from 0 to 1. The same t always gives the same picture, so frames can be
 skipped on a slow display.
 """
+import functools
+import math
 import random
 
-from PIL import ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 SCROLL_GAP = 4          # blank rows between the two pictures
 RAIN_TIME = 2.0         # seconds of rain washing the old picture away
@@ -22,6 +24,9 @@ STORM_TIME = 2.4
 STRIKES = ((0.1, 0.24), (0.6, 0.76), (1.1, 0.47))   # seconds, and where along the display
 STRIKE_TIME = 0.32      # seconds a bolt can be seen
 CROSSING = (1.6, 1.73)  # when the large bolt from the side sets off and arrives
+
+BLOSSOM_TIME = 4.0      # seconds of blossoms
+BREEZE_EDGE = 50        # columns over which one picture thins out into the other
 
 
 def scroll(img, old, new, t):
@@ -131,9 +136,80 @@ def lightning(img, old, new, t):
         _draw_bolt(d, side[:max(2, round(len(side) * grown))], 3)
 
 
+@functools.lru_cache(maxsize=256)
+def _flower(petals, size, turn, thin):
+    """(shape, outline) of a cherry blossom, or of one loose petal, as masks.
+    turn is in steps of 15 degrees. thin is its height in quarters, for one
+    seen partly edge on."""
+    big = 8 * size
+    img = Image.new("L", (big, big))
+    d = ImageDraw.Draw(img)
+    for i in range(petals):
+        way = math.radians(turn * 15 + i * 360 / petals)
+        reach, middle = (0.27, 0.23) if petals > 1 else (0, 0.4)
+        x, y = big / 2 + math.cos(way) * reach * big, big / 2 + math.sin(way) * reach * big
+        points = []
+        for a in range(0, 360, 20):
+            r = middle * big * (0.72 if a == 0 else 1)      # the notch at the tip
+            u, v = math.cos(math.radians(a)) * r, math.sin(math.radians(a)) * r * 0.72
+            points.append((x + u * math.cos(way) - v * math.sin(way),
+                           y + u * math.sin(way) + v * math.cos(way)))
+        d.polygon(points, fill=255)
+    if petals > 1:
+        r = big * 0.1
+        d.ellipse([big / 2 - r, big / 2 - r, big / 2 + r, big / 2 + r], fill=0)
+    high = max(2, round(size * thin / 4))
+    shape = Image.new("L", (size + 2, size + 2))
+    shape.paste(img.resize((size, high), Image.BOX), (1, 1 + (size - high) // 2))
+    shape = shape.point(lambda v: 255 if v >= 110 else 0)
+    outline = shape.copy()
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        outline = ImageChops.lighter(outline, ImageChops.offset(shape, dx, dy))
+    return shape.convert("1"), outline.convert("1")
+
+
+@functools.lru_cache(maxsize=2)
+def _breeze(width, height):
+    """How far along the breeze reaches each pixel: a rough edge, not a line."""
+    rng = random.Random(8)
+    img = Image.new("F", (width, height))
+    img.putdata([x + rng.uniform(0, BREEZE_EDGE) for _ in range(height) for x in range(width)])
+    return img
+
+
+def blossoms(img, old, new, t):
+    """Cherry blossoms drift past; old thins out on the breeze, then new thickens."""
+    w, h = img.size
+
+    def reached(start, end):
+        far = (t - start) / (end - start) * (w + BREEZE_EDGE)
+        return _breeze(w, h).point(lambda v: v * -1 + far).convert("L").point(
+            lambda v: 255 if v else 0).convert("1")
+    if t < 0.62:
+        img.paste(old)
+        img.paste(0, (0, 0), reached(0.1, 0.62))
+    if t > 0.36:
+        img.paste(new, (0, 0), reached(0.36, 0.9))
+    rng = random.Random(31)
+    for i in range(17):
+        petals, size = (5, rng.choice((13, 15, 17))) if i % 3 == 0 else (1, rng.choice((6, 7, 8)))
+        takes = rng.uniform(0.4, 0.55)
+        start, x, drift = rng.uniform(0, 1 - takes), rng.uniform(-0.2, 0.85) * w, rng.uniform(20, 45)
+        phase, turn, spin = rng.uniform(0, 6.3), rng.randrange(24), rng.uniform(-9, 9)
+        age = (t - start) / takes
+        if not 0 < age < 1:
+            continue
+        thin = 4 if petals > 1 else (4, 3, 2, 3)[int(age * 9 + phase) % 4]
+        shape, outline = _flower(petals, size, round(turn + spin * age) % 24, thin)
+        at = (round(x + drift * age + 5 * math.sin(age * 9 + phase)), round(-size - 2 + (h + size + 4) * age))
+        img.paste(0, at, outline)       # dark around it, to show against a lit picture
+        img.paste(1, at, shape)
+
+
 # name: (function, seconds)
 TRANSITIONS = {
     "scroll": (scroll, 2.0),
     "rain": (rain, RAIN_TIME + WIPE_TIME),
     "lightning": (lightning, STORM_TIME),
+    "blossoms": (blossoms, BLOSSOM_TIME),
 }

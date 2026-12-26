@@ -10,7 +10,8 @@ titles = "The Long Slither, Escargot Nights"
 # After franchise.svg, show the film's or show's name in large letters.
 series_card = true
 
-# How to get from the first picture to the second: scroll, rain, lightning, or "" for a cut.
+# How to get from the first picture to the second: scroll, rain, lightning, blossoms, or
+# "" for a cut.
 transition = "scroll"
 
 # How long each picture gets, in seconds.

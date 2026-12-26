@@ -180,18 +180,20 @@ class SequenceTest(unittest.TestCase):
         self.assertGreater(lit[0], 5000)
         self.assertLess(lit[-1], 600)       # only the falling lines are left
 
-    def test_lightning_starts_and_ends_with_the_pictures(self):
+    def test_transitions_start_and_end_with_the_pictures(self):
         old, new = Image.new("1", SIZE), Image.new("1", SIZE)
         old.paste(1, (20, 10, 60, 30))
         new.paste(1, (90, 5, 150, 40))
-        def at(seconds):
-            img = Image.new("1", SIZE)
-            transitions.lightning(img, old, new, seconds / transitions.STORM_TIME)
-            return img.tobytes()
-        self.assertEqual(at(0), old.tobytes())
-        self.assertEqual(at(transitions.STORM_TIME), new.tobytes())
-        self.assertNotEqual(at(0.15), old.tobytes())
-        self.assertEqual(at(0.15), at(0.15))
+        for name in ("lightning", "blossoms"):
+            def at(t):
+                img = Image.new("1", SIZE)
+                transitions.TRANSITIONS[name][0](img, old, new, t)
+                return img.tobytes()
+            with self.subTest(name):
+                self.assertEqual(at(0), old.tobytes())
+                self.assertEqual(at(1), new.tobytes())
+                self.assertNotIn(at(0.5), (old.tobytes(), new.tobytes()))
+                self.assertEqual(at(0.5), at(0.5))
 
     def test_lightning_does_not_flash_quickly(self):
         # More than three flashes in a second can cause seizures.

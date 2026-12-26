@@ -78,7 +78,7 @@ function drawPanel(art) {
 // ------------------------------------------------------------- opening
 
 // The transitions drawn on a canvas, each in a file of its own.
-const EFFECTS = { rain: drawRain, lightning: drawLightning };
+const EFFECTS = { rain: drawRain, lightning: drawLightning, blossoms: drawBlossoms };
 
 function setOpening(o) {
   if (opening && o && opening.id === o.id) {
@@ -121,6 +121,7 @@ function drawOpening(t) {
   cards.forEach((card, i) => {
     show(card, i === now || (p >= 0 && i === now + 1));
     card.style.transform = card.style.clipPath = "";
+    setMask(card, "");
   });
   const canvas = $("effects"), effect = p >= 0 && EFFECTS[transition];
   show(canvas, !!effect);

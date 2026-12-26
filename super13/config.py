@@ -117,7 +117,7 @@ COMMENTS = {
     "titles": "more names to look for, separated by commas",
     "intro": "full-screen image shown before the splash, e.g. the franchise's",
     "series_card": "after the splash, letter the show's name and use it in the left panel",
-    "transition": "between the full-screen pictures: scroll | rain | lightning, or empty for a straight cut",
+    "transition": "between the full-screen pictures: scroll | rain | lightning | blossoms, or empty for a straight cut",
     "logo": "image for the left panel while playing (super13 g13 convert --size logo)",
     "splash": "full-screen image at the start and while paused (super13 g13 convert --size splash)",
 }
