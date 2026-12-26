@@ -15,11 +15,13 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 
 from .workers import log
 
 CHECK = 3.0             # seconds between looks at what's plugged in
-SETTLE = 7.0            # seconds to give a page that's already open to come back
+SETTLE = 12.0           # seconds to give a page that's already open to check in
+WAKE = 5.0              # seconds to give one that was in the background
 TIMEOUT = 15            # starting adb's own service can take a few seconds
 DEBUGGING = "ff4201"    # the USB class, subclass and protocol of Android debugging
 PLACES = ("/home/linuxbrew/.linuxbrew/bin", "~/.local/bin", "~/platform-tools",
@@ -95,6 +97,7 @@ class Usb(threading.Thread):
         self.port = 0
         self.message = "Off"
         self._connected = {}        # serial: the port it's connected to
+        self._opened = {}           # serial: the address last opened there
         self._wake = threading.Event()
         self._stopping = False
 
@@ -159,19 +162,49 @@ class Usb(threading.Thread):
         old = self._connected.get(serial)
         if old and old != port:
             self._remove(serial, old)
+        since = time.monotonic()    # pages seen before this may be gone
         adb("-s", serial, "reverse", *rule.split())
         self._connected[serial] = port
         if not self.open_page:
             return
         # The page may be open from last time, and will find its way back.
-        self._wake.wait(SETTLE)
-        worker = self.site.display()
-        if worker and not any("over USB" in who for who in worker.open_on()) and self.enabled:
-            # The application_id makes the browser reuse one tab.
+        if self._page_opens(SETTLE, since):
+            return
+        # Android pauses pages in the background. Given an address it already
+        # has in a tab, a browser may only show that tab: enough to wake a page
+        # that was paused, but not one that failed to load.
+        old = self._opened.get(serial, "")
+        if old.startswith(f"http://localhost:{port}/"):
+            self._show(serial, old)
+            if self._page_opens(WAKE, since):
+                log(f"usb: brought the page back on {name}")
+                return
+        # So a new page needs a new address.
+        self._opened[serial] = f"http://localhost:{port}/?usb={time.time_ns() // 1_000_000}"
+        self._show(serial, self._opened[serial])
+        log(f"usb: opened the page on {name}")
+
+    def _show(self, serial, address):
+        if self.enabled and not self._stopping and self.site.display():
+            # The application_id asks for one tab to be reused.
             adb("-s", serial, "shell", "am", "start", "-a", "android.intent.action.VIEW",
-                "-d", f"http://localhost:{port}/",
-                "--es", "com.android.browser.application_id", "super13")
-            log(f"usb: opened the page on {name}")
+                "-d", address, "--es", "com.android.browser.application_id", "super13")
+
+    def _page_opens(self, seconds, since):
+        """Wait for a page to check in after since. Returns whether one did, or
+        whether it's no longer wanted."""
+        until = time.monotonic() + seconds
+        while not self._page_open(since):
+            if self._stopping or not self.enabled:
+                return True
+            if time.monotonic() >= until:
+                return False
+            time.sleep(0.25)
+        return True
+
+    def _page_open(self, since):
+        worker = self.site.display()
+        return bool(worker) and any("over USB" in who for who in worker.open_on(since))
 
     def _remove(self, serial, port):
         try:

@@ -376,7 +376,8 @@ function listen() {
 function watch() {
   const now = seconds(), quiet = now - Math.max(heard, tried);
   if (quiet > SILENCE) lostAt = lostAt || now;
-  if (quiet > SILENCE || (events.readyState === EventSource.CLOSED && now - tried > 3)) listen();
+  // The browser waits longer after each failure, so don't leave retrying to it.
+  if (quiet > SILENCE || (lostAt && now - tried > 3)) listen();
   // A restart takes a few seconds, which isn't worth a message.
   if (lostAt && now - lostAt > 6) {
     setText($("tried"), location.host);

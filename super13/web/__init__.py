@@ -227,10 +227,11 @@ class WebWorker(Worker):
             if not leaving and len(self._pages) < MAX_PAGES:
                 self._pages[page] = now, who
 
-    def open_on(self):
-        """A description of each open page's device."""
-        now = time.monotonic()
-        return sorted(who for at, who in list(self._pages.values()) if now - at < GONE)
+    def open_on(self, since=0.0):
+        """A description of each open page's device. Leaves out pages that
+        haven't checked in after since, a time.monotonic() value."""
+        since = max(since, time.monotonic() - GONE)
+        return sorted(who for at, who in list(self._pages.values()) if at > since)
 
     def _close(self):
         self.is_open = False

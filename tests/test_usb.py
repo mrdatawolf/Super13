@@ -2,10 +2,11 @@ import json
 import os
 import stat
 import tempfile
+import time
 import unittest
 from unittest import mock
 
-from super13 import cli, config, usb
+from super13 import cli, config, usb, web
 
 # A stand-in for adb. It keeps its state in state.json beside it.
 FAKE = '''#!/usr/bin/env python3
@@ -51,7 +52,8 @@ class UsbTest(unittest.TestCase):
         self.usb.port = 5000
         for p in (mock.patch.object(usb, "find_adb", return_value=path),
                   mock.patch.object(usb, "plugged_in", return_value=True),
-                  mock.patch.object(usb, "SETTLE", 0), mock.patch.object(usb, "log")):
+                  mock.patch.object(usb, "SETTLE", 0),
+                  mock.patch.object(usb, "WAKE", 0), mock.patch.object(usb, "log")):
             p.start()
             self.addCleanup(p.stop)
 
@@ -71,7 +73,7 @@ class UsbTest(unittest.TestCase):
     def test_plugging_in(self):
         self.assertEqual(self.usb.look(), "Connected to Pixel 8")
         self.assertEqual(self.state()["rules"], ["tcp:5000 tcp:5000"])
-        self.assertIn("http://localhost:5000/", self.opened()[0])
+        self.assertIn("http://localhost:5000/?usb=", " ".join(self.opened()[0]))
         self.usb.look()
         self.assertEqual((len(self.state()["rules"]), len(self.opened())), (1, 1))  # once is enough
         self.set(rules=[])                      # adb forgot
@@ -93,6 +95,35 @@ class UsbTest(unittest.TestCase):
         self.usb.open_page = False
         self.usb.look()
         self.assertEqual(self.opened(), [])
+
+    def test_a_page_is_given_time_to_come_back(self):
+        self.usb._wake.set()        # as when the settings have just been loaded
+        self.worker.open_on.side_effect = [[], [], *[["Android over USB"]] * 9]
+        with mock.patch.object(usb, "SETTLE", 5):
+            self.usb.look()
+        self.assertEqual(self.opened(), [])
+
+    def test_the_old_tab_is_tried_before_a_new_address(self):
+        def plug_in(ms):
+            self.usb._connected.clear()
+            before = len(self.opened())
+            with mock.patch.object(usb.time, "time_ns", return_value=ms * 1_000_000):
+                self.usb.look()
+            return [c[c.index("-d") + 1] for c in self.opened()[before:]]
+        first, second = (f"http://localhost:5000/?usb={n}" for n in (1, 2))
+        self.assertEqual(plug_in(1), [first])
+        self.assertEqual(plug_in(2), [first, second])       # the tab was dead
+        self.worker.open_on.side_effect = [[], ["Android over USB"]]
+        self.assertEqual(plug_in(3), [second])              # it was only paused
+
+    def test_a_page_from_before_does_not_count(self):
+        # Plugged back in before the old page was noticed to be gone.
+        self.worker = web.WebWorker.__new__(web.WebWorker)
+        self.worker._pages = {"x": (time.monotonic() - 1, "Android over USB")}
+        self.usb.site.display.return_value = self.worker
+        self.assertEqual(self.worker.open_on(), ["Android over USB"])
+        self.usb.look()
+        self.assertEqual(len(self.opened()), 1)
 
     def test_problems_are_explained(self):
         for state, words in (("unauthorized", "allow USB debugging"),
