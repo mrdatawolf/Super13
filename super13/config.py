@@ -5,12 +5,13 @@
 Every setting has a default, so the file is optional and may contain only the
 settings you want to change. load() never fails on a bad file: it falls back
 to the defaults and reports what it ignored. save() writes the whole config
-back out, for tools such as a future settings GUI.
+back out; update() is the safe way to change a few of them.
 """
 import copy
 import json
 import os
 import re
+import threading
 import tomllib
 
 CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "super13")
@@ -23,7 +24,7 @@ DISPLAY_DEFAULTS = {
     "type": "",                # a displays.DISPLAYS key; empty = same as NAME
     "enabled": True,
     "screen": "auto",          # auto | clock | nowplaying
-    "device": "",              # empty = find it (g13); the PNG to write (file)
+    "device": "",              # empty = find it (g13); the PNG to write (file); unused (web)
 }
 
 # One [modules.NAME] table, for changing an easter-egg module without editing
@@ -37,7 +38,14 @@ MODULE_DEFAULTS = {
 # Top-level keys, then the displays, then one table per screen. Types here are
 # enforced on load.
 DEFAULTS = {
+    # A new config file is written with first_run = true. It's false when
+    # missing, so a config from before this setting counts as set up.
+    "first_run": False,
     "clear_on_exit": True,     # blank the displays when super13 stops
+    "web": {
+        "port": 5000,
+        "settings": False,     # the settings page; first_run also turns it on
+    },
     "displays": {
         "g13": {**DISPLAY_DEFAULTS, "type": "g13"},
     },
@@ -86,10 +94,13 @@ LIST_ITEMS = {"nowplaying.eggs": EGG_DEFAULTS}
 NAMED_TABLES = {"displays": DISPLAY_DEFAULTS, "modules": MODULE_DEFAULTS}
 
 COMMENTS = {
+    "first_run": "true until setup is finished; makes the settings page available",
+    "port": "for the phone page and the settings page",
+    "settings": "whether the settings page is available (super13 settings on | off)",
     "screen": "auto | clock | nowplaying  (auto: now playing while a player is active, else clock)",
     "clear_on_exit": "blank the displays when super13 stops",
     "type": "g13 | file | web",
-    "device": "empty finds the G13; for file, the PNG to write; for web, a port or HOST:PORT",
+    "device": "empty finds the G13; for file, the PNG to write; not used by web",
     "player": 'MPRIS player name such as "vlc"; empty means whichever is playing',
     "show_paused": "in auto mode, keep showing a paused player instead of the clock",
     "match": "text to look for in the title or file name (case-insensitive)",
@@ -168,6 +179,10 @@ def load(path=None):
     config = _merge(DEFAULTS, data, "", problems)
     for name, display in config["displays"].items():
         display["type"] = display["type"] or name
+    if not 1 <= config["web"]["port"] <= 65535:
+        problems.append(f"'web.port' should be 1 to 65535, got {config['web']['port']}; "
+                        f"using {DEFAULTS['web']['port']}")
+        config["web"]["port"] = DEFAULTS["web"]["port"]
     eggs = config["nowplaying"]["eggs"]
     for i, egg in enumerate(eggs):
         if not egg["match"].strip():
@@ -224,6 +239,36 @@ def save(config, path=None):
     with open(tmp, "w") as f:
         f.write(dumps(config))
     os.replace(tmp, path)
+
+
+class ConfigError(Exception):
+    """The config file can't be changed safely."""
+
+
+_updating = threading.Lock()
+
+
+def update(change, path=None):
+    """Load the config, call change(config), and save it. Returns the config.
+
+    Raises ConfigError, leaving the file alone, if it can't be read: load()
+    would give the defaults, and saving those would lose what's in it."""
+    path = path or CONFIG_PATH
+    with _updating:
+        try:
+            with open(path, "rb") as f:
+                tomllib.load(f)
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError) as e:
+            raise ConfigError(f"{path} has a mistake in it, so nothing was changed: {e}") from e
+        config, _ = load(path)
+        change(config)
+        try:
+            save(config, path)
+        except OSError as e:
+            raise ConfigError(f"can't save {path}: {e}") from e
+        return config
 
 
 def from_g13(path=None):

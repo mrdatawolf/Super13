@@ -17,7 +17,7 @@ def cmd_run(args):
     # Make SIGTERM (systemctl stop) run the cleanup.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     if args.config == config.CONFIG_PATH and not os.path.exists(args.config):
-        cmd_migrate(args)   # first run: bring g13-display's settings along
+        cmd_migrate(args)   # first run
     service.run(args.config, args.screen, None if args.no_socket else config.socket_path())
     return 0
 
@@ -40,52 +40,82 @@ def cmd_status(args):
 
 def cmd_screen(args):
     if args.save:
-        settings, problems = config.load()
-        for p in problems:
-            print(f"warning: config: {p}", file=sys.stderr)
-        if args.display and args.display not in settings["displays"]:
-            sys.exit(f"super13: no display {args.display!r} in the config")
-        for name in [args.display] if args.display else settings["displays"]:
-            settings["displays"][name]["screen"] = args.name
-        config.save(settings)
+        def change(settings):
+            if args.display and args.display not in settings["displays"]:
+                sys.exit(f"super13: no display {args.display!r} in the config")
+            for name in [args.display] if args.display else settings["displays"]:
+                settings["displays"][name]["screen"] = args.name
+        _update(change)
         print(f"saved in {config.CONFIG_PATH}")
         if control.request("status") is None:
             return 0
     return _send(" ".join(["screen", args.name, *([args.display] if args.display else [])]))
 
 
+def _update(change):
+    try:
+        return config.update(change)
+    except config.ConfigError as e:
+        sys.exit(f"super13: {e}")
+
+
+def _apply():
+    """Have the service use the saved config now. Says so if it can't."""
+    if control.request("reload") is None:
+        print("The service isn't running, so the page won't open yet.")
+        return False
+    for line in (control.request("status") or "").splitlines():
+        if line.startswith("web: ") and not line.startswith(("web: http", "web: off")):
+            print(line.removeprefix("web: "))
+            return False
+    return True
+
+
+def _address(settings, path=""):
+    from .web.server import own_address
+    return f"http://{own_address() or 'localhost'}:{settings['web']['port']}/{path}"
+
+
 def cmd_phone(args):
-    from . import web
-    settings, problems = config.load()
-    for p in problems:
-        print(f"warning: config: {p}", file=sys.stderr)
-    pages = {n: d for n, d in settings["displays"].items() if d["type"] == "web"}
-    if args.switch:
+    def switch(settings):
+        pages = [d for d in settings["displays"].values() if d["type"] == "web"]
         if not pages:
             if "phone" in settings["displays"]:
                 sys.exit("super13: the display called phone isn't a web page; add one by hand")
-            pages = {"phone": {**config.DISPLAY_DEFAULTS, "type": "web"}}
-            settings["displays"].update(pages)
-        for d in pages.values():
+            pages = [{**config.DISPLAY_DEFAULTS, "type": "web"}]
+            settings["displays"]["phone"] = pages[0]
+        for d in pages:
             d["enabled"] = args.switch == "on"
-        config.save(settings)
-        print(f"turned {args.switch} in {config.CONFIG_PATH}")
-    pages = {n: d for n, d in pages.items() if d["enabled"]}
-    if not pages:
-        if not args.switch:
-            print("The phone page is off. Turn it on with: super13 phone on")
+
+    settings = _update(switch) if args.switch else config.load()[0]
+    if args.switch:
+        _apply()
+    if any(d["type"] == "web" and d["enabled"] for d in settings["displays"].values()):
+        print(f"On a phone on the same network, open:\n\n    {_address(settings)}\n")
+    else:
+        print("The phone page is off. Turn it on with: super13 phone on")
+    return 0
+
+
+def cmd_settings(args):
+    def change(settings):
+        if args.port:
+            settings["web"]["port"] = args.port
+        if args.switch:
+            settings["web"]["settings"] = args.switch != "off"
+        if args.switch == "off":
+            settings["first_run"] = False
+
+    changing = args.switch or args.port
+    settings = _update(change) if changing else config.load()[0]
+    ready = _apply() if changing else True
+    if not (settings["web"]["settings"] or settings["first_run"]):
+        print("The settings page is off. Turn it on with: super13 settings on")
         return 0
-    for name, d in pages.items():
-        try:
-            host, port = web.address(d["device"])
-        except OSError as e:
-            sys.exit(f"super13: {name}: {e}")
-        if host == "0.0.0.0":
-            host = web.own_address() or "localhost"
-        print(f"\nOn a phone on the same network, open:\n\n    http://{host}:{port}/{web.key()}\n")
-    print("Anyone with this address can see what's playing and control the player.")
-    if control.request("status") is None:
-        print("The service isn't running, so the page won't open yet.")
+    print(f"Settings page:\n\n    {_address(settings, 'setup')}\n")
+    if args.switch == "open" and ready:
+        import webbrowser
+        webbrowser.open(f"http://localhost:{settings['web']['port']}/setup")
     return 0
 
 
@@ -95,14 +125,21 @@ def cmd_migrate(args):
         return 0
     try:
         settings, problems = config.from_g13()
+        print("copying g13-display's settings")
     except FileNotFoundError:
-        print("no g13-display settings to copy; the defaults will be used")
-        return 0
+        settings, problems = config.load()
     for p in problems:
         print(f"warning: {p}", file=sys.stderr)
+    settings["first_run"] = True
     config.save(settings)
-    print(f"copied g13-display's settings to {config.CONFIG_PATH}")
+    print(f"created {config.CONFIG_PATH}")
     return 0
+
+
+def _port(text):
+    if not text.isdigit() or not 1024 <= int(text) <= 65535:
+        raise argparse.ArgumentTypeError("should be 1024 to 65535")
+    return int(text)
 
 
 def cmd_module_check(args):
@@ -146,8 +183,15 @@ def main(argv=None):
     p.add_argument("switch", nargs="?", choices=["on", "off"])
     p.set_defaults(func=cmd_phone)
 
-    p = sub.add_parser("migrate", help="copy the older g13-display's settings, if there are "
-                                       "no super13 settings yet")
+    p = sub.add_parser("settings", help="show the address of the settings page, or turn it on "
+                                        "or off")
+    p.add_argument("switch", nargs="?", choices=["on", "off", "open"],
+                   help="open: turn it on and open it in a browser")
+    p.add_argument("--port", type=_port, help="change the port of the web pages")
+    p.set_defaults(func=cmd_settings)
+
+    p = sub.add_parser("migrate", help="create the config if there isn't one, with the older "
+                                       "g13-display's settings if there are any")
     p.set_defaults(func=cmd_migrate)
 
     p = sub.add_parser("module", help="check or preview easter-egg modules")

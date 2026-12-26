@@ -20,6 +20,20 @@ class FirstRunTest(unittest.TestCase):
                 cli.main(["run", "--no-socket"])
             run.assert_called_once()
             self.assertEqual(config.load(new)[0]["nowplaying"]["eggs"][0]["match"], "ahsoka")
+            self.assertTrue(config.load(new)[0]["first_run"])
+
+    def test_first_run_is_only_for_new_configs(self):
+        with tempfile.TemporaryDirectory() as d:
+            new = os.path.join(d, "config.toml")
+            with mock.patch.object(config, "CONFIG_PATH", new), \
+                    mock.patch.object(config, "G13_CONFIG_PATH", os.path.join(d, "none")), \
+                    mock.patch("builtins.print"):
+                cli.main(["migrate"])
+                self.assertTrue(config.load()[0]["first_run"])
+                with open(new, "w") as f:
+                    f.write("clear_on_exit = true\n")
+                cli.main(["migrate"])
+                self.assertFalse(config.load()[0]["first_run"])
 
 
 class VersionTest(unittest.TestCase):

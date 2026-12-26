@@ -16,6 +16,7 @@ set -euo pipefail
 src="$(cd "$(dirname "$0")" && pwd)"
 share="${XDG_DATA_HOME:-$HOME/.local/share}/super13"
 bin="$HOME/.local/bin"
+apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 
 echo "Copying files to $share"
@@ -24,10 +25,14 @@ echo "Copying files to $share"
 install -D -m 755 "$src/bin/super13" "$share/bin/super13"
 install -m 644 "$src/VERSION.txt" "$src/README.md" "$src/MODULES.md" "$src/G13.md" "$src/LICENSE" "$share/"
 
-mkdir -p "$bin" "$units"
+mkdir -p "$bin" "$units" "$apps"
 ln -sfn "$share/bin/super13" "$bin/super13"
 echo "Linked $bin/super13"
 "$bin/super13" migrate
+
+# The desktop may not have ~/.local/bin in its PATH, so use the full path.
+sed "s|^Exec=super13|Exec=\"$bin/super13\"|" "$src/super13-settings.desktop" > "$apps/super13-settings.desktop"
+echo "Added Super13 Settings to the app menu"
 
 install -m 644 "$src/super13.service" "$units/super13.service"
 systemctl --user daemon-reload
@@ -42,6 +47,8 @@ if [[ "${1:-}" == "--enable" ]]; then
   systemctl --user enable super13.service
   systemctl --user restart super13.service
   systemctl --user --no-pager status super13.service | head -5
+  sleep 2
+  "$bin/super13" settings
 elif systemctl --user is-active --quiet super13.service; then
   echo "Restarting the running super13.service to load the new version"
   systemctl --user restart super13.service

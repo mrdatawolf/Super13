@@ -8,6 +8,7 @@ import time
 from . import __version__, config, control, modules, web  # noqa: F401 (web adds a worker)
 from .screens import SCREENS
 from .sources import Sources
+from .web.server import Site
 from .workers import WORKERS, log
 
 CONFIG_CHECK = 1.0      # seconds between config file checks
@@ -20,6 +21,7 @@ class Service:
         self.workers = {}
         self.retired = []           # workers told to stop by a config change
         self._stamp = None
+        self.site = Site(self)
         self.load()
         if screen:
             for w in self.workers.values():
@@ -36,6 +38,7 @@ class Service:
     def check_config(self):
         if self._read_stamp() != self._stamp:
             self.load()
+        self.site.check()       # tries again if the port was taken
 
     def load(self):
         self._stamp = self._read_stamp()
@@ -50,6 +53,14 @@ class Service:
                 problems.append(f"displays.{name}: unknown screen {d['screen']!r}; using auto "
                                 f"(choose from: auto, {', '.join(SCREENS)})")
                 d["screen"] = "auto"
+            if d["type"] == "web":
+                if d["device"]:
+                    problems.append(f"displays.{name}: `device` isn't used; the port is now "
+                                    "`port` under [web]")
+                    d["device"] = ""
+                if d["enabled"] and any(w["type"] == "web" for w in wanted.values()):
+                    problems.append(f"displays.{name}: there can only be one web display; ignored")
+                    continue
             if d["enabled"]:
                 wanted[name] = d
         for p in problems:
@@ -75,6 +86,7 @@ class Service:
             if name not in self.workers:
                 self.workers[name] = WORKERS[wanted[name]["type"]](name, settings, sources)
                 self.workers[name].start()
+        self.site.apply(settings)
         log(f"config loaded from {self.config_path} "
             f"(displays: {', '.join(self.workers) or 'none'}; easter eggs from modules: {len(entries)})")
 
@@ -84,7 +96,8 @@ class Service:
             return "error empty command"
         cmd, rest = parts[0], parts[1:]
         if cmd == "status" and not rest:
-            return "\n".join(["ok", f"super13 {__version__}", *(w.status() for w in self.workers.values())])
+            return "\n".join(["ok", f"super13 {__version__}", self.site.status(),
+                              *(w.status() for w in self.workers.values())])
         if cmd == "screen" and len(rest) in (1, 2):
             name = rest[0]
             if name != "auto" and name not in SCREENS:
@@ -101,6 +114,7 @@ class Service:
         return f"error unknown command {line!r}"
 
     def stop(self):
+        self.site.close()
         workers = [*self.workers.values(), *self.retired]
         for w in workers:
             w.stop()

@@ -1,7 +1,7 @@
 import http.client
 import json
 import os
-import stat
+import socket
 import tempfile
 import threading
 import time
@@ -10,7 +10,8 @@ from unittest import mock
 
 from PIL import Image
 
-from super13 import cli, config, web, workers
+from super13 import cli, config, modules, service, web, workers
+from super13.web import server
 
 
 class FakeMedia:
@@ -33,13 +34,22 @@ def track(title, status="Playing", position=10.0):
             "position": position, "length": 100.0}
 
 
-class WebTest(unittest.TestCase):
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class WebBase(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.dir = d.name
         for p in (mock.patch.object(config, "CONFIG_DIR", d.name),
                   mock.patch.object(config, "CONFIG_PATH", os.path.join(d.name, "config.toml")),
+                  mock.patch.object(modules, "folders", lambda: []),
+                  mock.patch.object(server, "LISTEN", "127.0.0.1"),
+                  mock.patch.object(server, "log"), mock.patch.object(service, "log"),
                   mock.patch.object(web, "POLL_TIME", 0.02), mock.patch.object(web, "log"),
                   mock.patch.object(workers, "log")):
             p.start()
@@ -47,8 +57,7 @@ class WebTest(unittest.TestCase):
 
     def start(self, *eggs, **clock):
         settings = config.load("/none")[0]
-        settings["displays"] = {"p": {**config.DISPLAY_DEFAULTS, "type": "web",
-                                      "device": "127.0.0.1:0"}}
+        settings["displays"] = {"p": {**config.DISPLAY_DEFAULTS, "type": "web"}}
         settings["nowplaying"]["eggs"] = [{**config.EGG_DEFAULTS, **e} for e in eggs]
         settings["clock"].update(clock)
         self.media = FakeMedia()
@@ -59,14 +68,16 @@ class WebTest(unittest.TestCase):
         end = time.monotonic() + 5
         while not w._state and time.monotonic() < end:
             time.sleep(0.01)
-        self.port = w._server.server_address[1]
-        self.cookie = {"Cookie": f"super13={w.key}"}
+        settings["web"]["port"] = self.port = free_port()
+        self.site = server.Site(mock.Mock(workers={"p": w}))
+        self.site.apply(settings)
+        self.addCleanup(self.site.close)
         return w
 
     def ask(self, method, path, body=None, headers=None):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         self.addCleanup(c.close)
-        c.request(method, path, body, self.cookie if headers is None else headers)
+        c.request(method, path, body, headers or {})
         r = c.getresponse()
         return r, (r.read() if r.getheader("Content-Type") != "text/event-stream" else None)
 
@@ -76,43 +87,32 @@ class WebTest(unittest.TestCase):
             if line.startswith(b"data: "):
                 yield json.loads(line[6:])
 
-    def test_the_key_is_needed_for_everything(self):
-        w = self.start()
-        for path in ("/", "/app.js", "/events", "/art/x", "/wrongkey", "/%2e%2e/config.toml"):
-            for headers in ({}, {"Cookie": "super13=nope"}, {"Cookie": "super13="},
-                            {"Cookie": "super13=\u00e9"}):
-                r, body = self.ask("GET", path, headers=headers)
-                self.assertEqual(r.status, 403, (path, headers))
-                self.assertNotIn(w.key.encode(), body)
-        self.assertEqual(self.ask("POST", "/control", '{"action":"next"}',
-                                  {"X-Super13": "1"})[0].status, 403)
-        self.assertEqual(self.media.done, [])
-        r, _ = self.ask("GET", "/" + w.key, headers={})
-        self.assertEqual((r.status, r.getheader("Location")), (303, "/"))
-        self.assertIn("HttpOnly", r.getheader("Set-Cookie"))
-        r, body = self.ask("GET", "/")
+
+class WebTest(WebBase):
+    def test_only_known_paths_and_local_names(self):
+        self.start()
+        r, _ = self.ask("GET", "/")
         self.assertEqual(r.status, 200)
         self.assertIn("default-src 'none'", r.getheader("Content-Security-Policy"))
-        for path in ("/../config.toml", "/index.html", "/__init__.py", "/art/", "/art/../app.js"):
+        for path in ("/../config.toml", "/index.html", "/__init__.py", "/setup.py", "/art/",
+                     "/art/../app.js", "/%2e%2e/config.toml"):
             self.assertEqual(self.ask("GET", path)[0].status, 404, path)
-
-    def test_the_key_is_private_and_kept(self):
-        first = web.key()
-        self.assertEqual(first, web.key())
-        path = os.path.join(self.dir, "web-key")
-        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
-        with open(path, "w") as f:
-            f.write("short")
-        self.assertGreaterEqual(len(web.key()), web.KEY_LENGTH)
+        for host, want in (("192.168.1.5:5000", 200), ("[::1]:5000", 200), ("mypc", 200),
+                           ("mypc.local:5000", 200), ("evil.example:5000", 403),
+                           ("192.168.1.5.evil.example", 403), ("", 403)):
+            self.assertEqual(self.ask("GET", "/", headers={"Host": host})[0].status, want, host)
+        self.assertEqual(self.ask("POST", "/control", '{"action":"next"}',
+                                  {"Host": "evil.example", "X-Super13": "1"})[0].status, 403)
+        self.assertEqual(self.media.done, [])
 
     def test_controls(self):
         self.start()
         self.media.state = track("X")
-        ok = {**self.cookie, "X-Super13": "1"}
+        ok = {"X-Super13": "1"}
         self.assertEqual(self.ask("POST", "/control", '{"action":"playpause"}', ok)[0].status, 204)
         self.assertEqual(self.media.done, ["playpause"])
         for body, headers, want in (
-                ('{"action":"next"}', self.cookie, 404),    # as another website would send it
+                ('{"action":"next"}', {}, 404),    # as another website would send it
                 ('{"action":"Quit"}', ok, 400), ("[]", ok, 400), ("", ok, 400),
                 ('"x"', ok, 400), ("{" * 500, ok, 400), ("x" * 2000, ok, 400)):
             self.assertEqual(self.ask("POST", "/control", body, headers)[0].status, want, body[:20])
@@ -176,14 +176,6 @@ class WebTest(unittest.TestCase):
         self.assertEqual((m["media"]["title"], m["media"]["panel"]), ("S01E01", {"text": "ONE"}))
         self.assertNotEqual(m["opening"]["id"], o["id"])
 
-    def test_addresses(self):
-        self.assertEqual(web.address(""), web.DEFAULT_ADDRESS)
-        self.assertEqual(web.address("9000"), ("0.0.0.0", 9000))
-        self.assertEqual(web.address("127.0.0.1:80"), ("127.0.0.1", 80))
-        for bad in ("host", "1.2.3.4:x", "99999"):
-            with self.assertRaises(OSError):
-                web.address(bad)
-
     def test_phone_command(self):
         with mock.patch("builtins.print") as said, \
                 mock.patch.object(cli.control, "request", return_value=None):
@@ -191,6 +183,124 @@ class WebTest(unittest.TestCase):
             self.assertIn("off", said.call_args[0][0])
             cli.main(["phone", "on"])
             self.assertEqual(config.load()[0]["displays"]["phone"]["type"], "web")
-            self.assertTrue(any(web.key() in str(c) for c in said.call_args_list))
+            self.assertTrue(any(":5000/" in str(c) for c in said.call_args_list))
             cli.main(["phone", "off"])
             self.assertIs(config.load()[0]["displays"]["phone"]["enabled"], False)
+
+    def test_settings_command(self):
+        def web_table():
+            return config.load()[0]["web"]
+        with mock.patch("builtins.print"), mock.patch("webbrowser.open") as browser, \
+                mock.patch.object(cli.control, "request", return_value="ok"):
+            cli.main(["settings", "on", "--port", "5050"])
+            self.assertEqual(web_table(), {"port": 5050, "settings": True})
+            browser.assert_not_called()
+            cli.main(["settings", "off"])
+            self.assertEqual(web_table(), {"port": 5050, "settings": False})
+            cli.main(["settings", "open"])
+            browser.assert_called_once_with("http://localhost:5050/setup")
+            with open(config.CONFIG_PATH, "w") as f:
+                f.write("[web\n")
+            for command in (["settings", "on"], ["phone", "on"], ["screen", "clock", "--save"]):
+                with self.assertRaises(SystemExit):
+                    cli.main(command)
+            with open(config.CONFIG_PATH) as f:
+                self.assertEqual(f.read(), "[web\n")     # a broken file isn't replaced
+
+
+class SetupTest(WebBase):
+    """The settings page, with the whole service."""
+
+    def run_service(self, text=""):
+        self.port = free_port()
+        with open(config.CONFIG_PATH, "w") as f:
+            f.write(f"{text}\n[web]\nport = {self.port}\n[displays.g13]\nenabled = false\n")
+        s = service.Service(config.CONFIG_PATH)
+        self.addCleanup(s.stop)
+        return s
+
+    def post(self, data, headers=None):
+        r, body = self.ask("POST", "/settings", json.dumps(data), headers or {"X-Super13": "1"})
+        return r.status, body
+
+    def listening(self):
+        with socket.socket() as c:
+            return c.connect_ex(("127.0.0.1", self.port)) == 0
+
+    def test_off_unless_asked_for(self):
+        s = self.run_service()
+        self.assertFalse(self.listening())
+        self.assertIn("web: off", s.command("status"))
+        config.update(lambda c: c["displays"].update(
+            phone={**config.DISPLAY_DEFAULTS, "type": "web"}))
+        s.check_config()
+        self.assertEqual(self.ask("GET", "/")[0].status, 200)       # the phone page only
+        for path in ("/setup", "/setup.js", "/settings"):
+            self.assertEqual(self.ask("GET", path)[0].status, 403)
+        self.assertEqual(self.post({"clock": {"seconds": False}})[0], 403)
+        self.assertTrue(config.load()[0]["clock"]["seconds"])
+
+    def test_first_run(self):
+        s = self.run_service("first_run = true")
+        r, _ = self.ask("GET", "/")
+        self.assertEqual((r.status, r.getheader("Location")), (303, "/setup"))
+        self.assertEqual(self.ask("GET", "/setup")[0].status, 200)
+        told = json.loads(self.ask("GET", "/settings")[1])
+        self.assertTrue(told["first_run"])
+        self.assertEqual([d["name"] for d in told["displays"]], ["g13", "phone"])
+        self.assertEqual(self.post({"displays": {"phone": {"enabled": True}}})[0], 200)
+        self.assertEqual(self.post({"done": True})[0], 200)
+        s.check_config()
+        self.assertEqual(self.ask("GET", "/setup")[0].status, 403)
+        self.assertEqual(self.ask("GET", "/")[0].status, 200)
+        c = config.load()[0]
+        self.assertEqual((c["first_run"], c["web"]["settings"]), (False, False))
+
+    def test_changes(self):
+        self.run_service("first_run = true")
+        status, body = self.post({"clock": {"seconds": False, "date_format": "%Y"},
+                                  "nowplaying": {"player": "vlc"}, "clear_on_exit": False})
+        self.assertEqual(status, 200)
+        self.assertIn(["%Y", time.strftime("%Y")], json.loads(body)["date_formats"])
+        c = config.load()[0]
+        self.assertEqual((c["clock"]["seconds"], c["nowplaying"]["player"], c["clear_on_exit"]),
+                         (False, "vlc", False))
+        before = open(config.CONFIG_PATH).read()
+        for bad in ({"clock": {"seconds": 1}}, {"clock": 1}, {"clock": {"x": 1}}, {"x": 1},
+                    {"nowplaying": {"eggs": []}}, {"nowplaying": {"player": "a" * 100}},
+                    {"nowplaying": {"player": "a\nb"}}, {"port": 80}, {"port": True}, {"port": "x"},
+                    {"displays": {"new": {"enabled": True}}}, {"done": 1},
+                    {"displays": {"g13": {"device": "/etc/x"}}},
+                    {"displays": {"g13": {"screen": "x"}}}, {"displays": {"g13": {"screen": []}}},
+                    {"clock": {"seconds": True}, "x": 1}):
+            status, body = self.post(bad)
+            self.assertEqual(status, 400, bad)
+            self.assertTrue(json.loads(body)["error"])
+        self.assertEqual(self.post({"clock": {"seconds": True}}, {"X-Other": "1"})[0], 404)
+        self.assertEqual(open(config.CONFIG_PATH).read(), before)
+        with open(config.CONFIG_PATH, "a") as f:
+            f.write("oops")
+        status, body = self.post({"clock": {"seconds": True}})
+        self.assertEqual(status, 400)
+        self.assertIn("mistake", json.loads(body)["error"])
+
+    def test_ports(self):
+        with socket.socket() as other:
+            other.bind(("127.0.0.1", 0))
+            other.listen()
+            taken = other.getsockname()[1]
+            s = self.run_service("first_run = true")
+            status, body = self.post({"port": taken})
+            self.assertEqual(status, 400)
+            self.assertIn("another program", json.loads(body)["error"])
+            old, new = self.port, free_port()
+            self.assertEqual(self.post({"port": new})[0], 200)
+            s.check_config()
+            self.assertFalse(self.listening())
+            self.port = new
+            self.assertTrue(self.listening())
+            config.update(lambda c: c["web"].update(port=taken))    # by hand, unchecked
+            s.check_config()
+            self.assertIn(f"web: port {taken} is being used", s.command("status"))
+        s.check_config()        # it's free now
+        self.assertIn(f":{taken}/ settings page=on", s.command("status"))

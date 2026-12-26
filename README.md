@@ -47,14 +47,32 @@ super13 g13 --help                # G13 test patterns, text, artwork, backlight
 
 ## Settings
 
-`~/.config/super13/config.toml`. Every setting is optional, and changes are
-picked up within a second.
+The settings page is the easy way to change things. It's on after a fresh install
+until you press "Finish setup", and off after that unless you turn it on:
+
+```sh
+super13 settings open     # turn it on and open it in a browser
+super13 settings on       # turn it on and print its address
+super13 settings off
+```
+
+"Super13 Settings" in the app menu does the same as `open`. While the page is
+on, anyone on your network can open it, so turn it off when you've finished.
+
+The page changes `~/.config/super13/config.toml`, which you can also edit by
+hand. Every setting is optional, and changes are picked up within a second. The
+page and the commands rewrite the file, so comments of your own aren't kept.
 
 ```toml
+first_run = false       # true until setup is finished
 clear_on_exit = true
 
+[web]
+port = 5000             # for the phone page and the settings page
+settings = false        # whether the settings page is available
+
 [displays.g13]          # on by default; the name is up to you
-type = "g13"            # g13 | file
+type = "g13"            # g13 | file | web
 enabled = true
 screen = "auto"         # auto | clock | nowplaying
 device = ""             # empty finds the G13
@@ -162,17 +180,15 @@ super13 phone off
 ```
 
 Open the address on a phone that's on the same network as the PC. Tap the page
-for full screen.
+for full screen. It can also be turned on from the settings page.
 
-- **Who can see it:** anyone on your network with the full address can see
-  what's playing and use the buttons. The last part of the address is a random
-  key, saved in `~/.config/super13/web-key`. The page isn't encrypted (it's
-  plain HTTP), so use it on a network you trust and don't open the port to the
-  internet.
+- **Who can see it:** anyone on your network can see what's playing and use the
+  buttons. Don't open the port to the internet.
 - **The phone going to sleep:** browsers only let a page keep the screen on over
   HTTPS or `localhost`, so over Wi-Fi you may need a longer screen timeout.
-- **Port:** 8013. To change it, set `device` under `[displays.phone]` in the
-  config to another port, or to `HOST:PORT`.
+- **Port:** 5000, shared with the settings page. To change it, use the settings
+  page or `super13 settings --port 5001`. If another program is using the port,
+  `super13 status` says so.
 
 ## How it's put together
 
@@ -181,7 +197,7 @@ for full screen.
 | `super13/service.py` | Starts the displays, config reloading, control commands |
 | `super13/workers.py` | One worker thread per display |
 | `super13/displays/` | Displays the PC draws pictures for: `g13`, `file` |
-| `super13/web/` | The `web` display: a small web server and the page, which draws itself |
+| `super13/web/` | The web server, the phone display (`web`), and the settings page (`setup`) |
 | `super13/openings.py` | Easter-egg matching and timing, shared by every display |
 | `super13/screens/` | What can be shown; layouts are designed for 160x43 so far |
 | `super13/modules.py` | Loads easter-egg modules from `~/.config/super13/modules` (see [MODULES.md](MODULES.md)) |

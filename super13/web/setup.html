@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Super13 settings</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/setup.css">
+<script src="/setup.js" defer></script>
+</head>
+<body>
+<main>
+  <header><h1 id="heading">Super13 settings</h1><p id="intro"></p></header>
+  <p id="message" role="status" hidden></p>
+  <div id="form" hidden>
+    <section><h2>Displays</h2><div id="displays"></div>
+      <label class="row"><span>Blank the displays when Super13 stops</span><input type="checkbox" data-set="clear_on_exit"></label>
+    </section>
+    <section><h2>Clock</h2>
+      <label class="row"><span>12-hour time</span><input type="checkbox" data-set="clock.twelve_hour"></label>
+      <label class="row"><span>Show seconds</span><input type="checkbox" data-set="clock.seconds"></label>
+      <label class="row"><span>Show the date</span><input type="checkbox" data-set="clock.date"></label>
+      <label class="row"><span>Date style</span><select data-set="clock.date_format"></select></label>
+    </section>
+    <section><h2>Now playing</h2>
+      <label class="row"><span>Keep showing a paused player<small>Otherwise the clock comes back when you pause</small></span><input type="checkbox" data-set="nowplaying.show_paused"></label>
+      <label class="row"><span>Small clock in the corner</span><input type="checkbox" data-set="nowplaying.show_clock"></label>
+      <label class="row"><span>Only follow this player<small>For example vlc. Leave empty for whichever is playing</small></span><input type="text" maxlength="80" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="any" data-set="nowplaying.player"></label>
+    </section>
+    <section><h2>Connection</h2>
+      <label class="row"><span>Port<small>Used by this page and the phone page. Phones need the new address after a change</small></span><input type="number" min="1024" max="65535" data-set="port"></label>
+    </section>
+    <footer><button id="done"></button><p id="about"></p></footer>
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Super13 Settings
+Comment=Choose what the G13, phones and other small displays show
+Exec=super13 settings open
+Icon=preferences-desktop-display
+Terminal=false
+Categories=Settings;
