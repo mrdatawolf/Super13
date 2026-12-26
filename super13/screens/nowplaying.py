@@ -6,6 +6,7 @@ Layout: title (scrolls when too long) with a small clock in
 the corner, play/pause icon with elapsed / total and remaining time, and a
 progress bar.
 """
+import math
 import os
 import sys
 
@@ -97,6 +98,9 @@ class NowPlayingScreen(Screen):
         self._next_card = None      # when the current card ends
         self._animating = False
         self._scrolling = False
+        # Drawing text is slow, so what was drawn last is kept while it's right.
+        self._title = None          # (text, image)
+        self._details = None        # (what it shows, image, width left for the title)
 
     def _poll(self, now):
         self.state, self._polled_at = self.sources.media.get(now)
@@ -217,7 +221,7 @@ class NowPlayingScreen(Screen):
             img.paste(logo, ((pw - logo.width) // 2, (self.height - logo.height) // 2))
             x0 = pw + 2
             title = strip_word(title, egg["pattern"])
-        self._playing(img, d, st, title, pos, now, x0)
+        self._playing(img, st, title, pos, now, x0)
         if x0 and self._cards and st["status"] == "Playing":
             until, card = self._cards[-1]
             if now < until + SLIDE_TIME:
@@ -254,65 +258,85 @@ class NowPlayingScreen(Screen):
         d.text(((self.width - (r - l)) // 2 - l, self.height - (b - tp) - 2 - tp), msg,
                font=self.time_font, fill=1)
 
-    def _playing(self, img, d, st, title, pos, now, x0=0):
+    def _playing(self, img, st, title, pos, now, x0=0):
         """The normal layout, drawn from column x0 to the right edge."""
-        # Clock badge (light background, dark digits) in the top-right corner.
-        title_w = self.width - x0
-        if self.show_clock:
-            t = clock_text(self.twelve)
-            l, tp, r, b = d.textbbox((0, 0), t, font=self.time_font)
-            bx = self.width - (r - l) - 4
-            d.rectangle([bx, 0, self.width - 1, 14], fill=1)
-            d.text((bx + 2 - l, 7 - (b + tp) // 2), t, font=self.time_font, fill=0)
-            title_w = bx - 3 - x0
+        length = st["length"]
+        timed = pos is not None and length
+        # Everything but the title. It changes about once a second, while a
+        # scrolling title moves many times.
+        shows = (x0, clock_text(self.twelve) if self.show_clock else None, st["status"],
+                 fmt_time(pos), fmt_time(length),
+                 f"-{fmt_time(length - pos)}" if timed else None,
+                 int((self.width - x0 - 4) * min(1.0, max(0.0, pos / length))) if timed else 0)
+        if self._details is None or self._details[0] != shows:
+            self._details = shows, *self._draw_details(*shows)
+        _, details, title_w = self._details
+        img.paste(details.crop((x0, 0, self.width, self.height)), (x0, 0))
 
         # Title in the space left of the clock, scrolling when it doesn't fit.
+        if self._title is None or self._title[0] != title:
+            self._title = title, self._draw_title(title)
+        text = self._title[1]
         strip = Image.new("1", (title_w, 16))
-        sd = ImageDraw.Draw(strip)
-        l, tp, r, b = sd.textbbox((0, 0), title, font=self.title_font)
-        tw = r - l
-        y = 0 - tp
-        if tw <= title_w:
-            sd.text(((title_w - tw) // 2 - l, y), title, font=self.title_font, fill=1)
+        if text.width <= title_w:
+            strip.paste(text, ((title_w - text.width) // 2, 0))
         else:
             self._scrolling = True
             elapsed = max(0.0, now - self._title_start - SCROLL_PAUSE)
-            span = tw + SCROLL_GAP
+            span = text.width + SCROLL_GAP
             off = int(elapsed * SCROLL_SPEED)
             if off >= span:  # completed a loop: pause again at the start
                 self._title_start, off = now, 0
-            sd.text((-off - l, y), title, font=self.title_font, fill=1)
-            sd.text((-off - l + span, y), title, font=self.title_font, fill=1)
+            strip.paste(text, (-off, 0))
+            strip.paste(text, (span - off, 0))
         img.paste(strip, (x0, 0))
+
+    def _draw_title(self, title):
+        """The whole title as an image, however wide."""
+        l, tp, r, b = ImageDraw.Draw(Image.new("1", (1, 1))).textbbox(
+            (0, 0), title, font=self.title_font)
+        text = Image.new("1", (math.ceil(r - l), 16))
+        ImageDraw.Draw(text).text((-l, -tp), title, font=self.title_font, fill=1)
+        return text
+
+    def _draw_details(self, x0, clock, status, elapsed, total, remaining, fill_w):
+        """The clock, status, times and progress bar. Returns the image and the
+        width left for the title."""
+        img = self.new_image()
+        d = ImageDraw.Draw(img)
+        # Clock badge (light background, dark digits) in the top-right corner.
+        title_w = self.width - x0
+        if clock:
+            l, tp, r, b = d.textbbox((0, 0), clock, font=self.time_font)
+            bx = self.width - (r - l) - 4
+            d.rectangle([bx, 0, self.width - 1, 14], fill=1)
+            d.text((bx + 2 - l, 7 - (b + tp) // 2), clock, font=self.time_font, fill=0)
+            title_w = bx - 3 - x0
 
         # Status icon, elapsed / total, and remaining time when it fits.
         ty = 18
-        draw_icon(d, x0 + 1, ty + 1, st["status"])
-        length = st["length"]
+        draw_icon(d, x0 + 1, ty + 1, status)
         tx = x0 + 12
         # Narrow layouts: drop the spaces, then use a smaller font.
-        for left, font in ((f"{fmt_time(pos)} / {fmt_time(length)}", self.time_font),
-                           (f"{fmt_time(pos)}/{fmt_time(length)}", self.time_font),
-                           (f"{fmt_time(pos)}/{fmt_time(length)}", self.small_font)):
+        for left, font in ((f"{elapsed} / {total}", self.time_font),
+                           (f"{elapsed}/{total}", self.time_font),
+                           (f"{elapsed}/{total}", self.small_font)):
             if tx + d.textlength(left, font=font) <= self.width - 1:
                 break
         d.text((tx, ty + (2 if font is self.small_font else 0)), left, font=font, fill=1)
-        if pos is not None and length:
-            right = f"-{fmt_time(length - pos)}"
+        if remaining:
             left_end = tx + d.textlength(left, font=font)
-            l, tp, r, b = d.textbbox((0, 0), right, font=self.time_font)
+            l, tp, r, b = d.textbbox((0, 0), remaining, font=self.time_font)
             x = self.width - (r - l) - 1 - l
             if x - left_end >= 6:
-                d.text((x, ty), right, font=self.time_font, fill=1)
+                d.text((x, ty), remaining, font=self.time_font, fill=1)
 
         # Progress bar.
         by0, by1 = self.height - 8, self.height - 2
         d.rectangle([x0, by0, self.width - 1, by1], outline=1)
-        if pos is not None and length:
-            frac = min(1.0, max(0.0, pos / length))
-            fill_w = int((self.width - x0 - 4) * frac)
-            if fill_w > 0:
-                d.rectangle([x0 + 2, by0 + 2, x0 + 1 + fill_w, by1 - 2], fill=1)
+        if fill_w > 0:
+            d.rectangle([x0 + 2, by0 + 2, x0 + 1 + fill_w, by1 - 2], fill=1)
+        return img, title_w
 
 
 def describe(st):
