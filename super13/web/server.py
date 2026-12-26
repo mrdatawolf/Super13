@@ -270,6 +270,8 @@ class Handler(BaseHTTPRequestHandler):
         agent, address = self.headers.get("User-Agent", ""), self.client_address[0]
         kind = next((name for word, name in (("iPhone", "iPhone"), ("iPad", "iPad"),
                                              ("Android", "Android")) if word in agent), "browser")
+        if address == "127.0.0.1" and kind == "Android":
+            return "Android over USB"       # see usb.py
         return f"{kind} on this computer" if address in ("127.0.0.1", own_address()) \
             else f"{kind} at {address}"
 

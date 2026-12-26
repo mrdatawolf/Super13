@@ -147,7 +147,7 @@ class WebTest(WebBase):
         self.assertIn("open on=nothing", w.status())
         self.assertEqual(tell({"page": "abc123"}), 204)
         self.assertEqual(tell({"page": "abc123"}), 204)     # the same one again
-        self.assertEqual(w.open_on(), ["Android on this computer"])
+        self.assertEqual(w.open_on(), ["Android over USB"])
         with mock.patch.object(web, "GONE", 0):
             self.assertEqual(w.open_on(), [])
         self.assertEqual(tell({"page": "abc123", "leaving": True}), 204)

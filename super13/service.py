@@ -8,6 +8,7 @@ import time
 from . import __version__, config, control, modules, web  # noqa: F401 (web adds a worker)
 from .screens import IDLE, SCREENS
 from .sources import Sources
+from .usb import Usb
 from .web.server import Site, own_address
 from .workers import WORKERS, log
 
@@ -23,6 +24,7 @@ class Service:
         self.retired = []           # workers told to stop by a config change
         self._stamp = None
         self.site = Site(self)
+        self.usb = Usb(self.site)
         self.load()
         if screen:
             for w in self.workers.values():
@@ -92,6 +94,7 @@ class Service:
                 self.workers[name] = WORKERS[wanted[name]["type"]](name, settings, sources)
                 self.workers[name].start()
         self.site.apply(settings)
+        self.usb.apply(settings)
         log(f"config loaded from {self.config_path} "
             f"(displays: {', '.join(self.workers) or 'none'}; easter eggs from modules: {len(entries)})")
 
@@ -119,6 +122,7 @@ class Service:
         cmd, rest = parts[0], parts[1:]
         if cmd == "status" and not rest:
             return "\n".join(["ok", f"super13 {__version__}", self.site.status(),
+                              *([f"usb: {self.usb.message}"] if self.usb.enabled else []),
                               *(w.status() for w in self.workers.values())])
         if cmd == "screen" and len(rest) in (1, 2):
             name = rest[0]
@@ -138,12 +142,13 @@ class Service:
         return f"error unknown command {line!r}"
 
     def stop(self):
+        self.usb.stop()
         self.site.close()
         workers = [*self.workers.values(), *self.retired]
         for w in workers:
             w.stop()
         deadline = time.monotonic() + STOP_TIMEOUT
-        for w in workers:
+        for w in [*workers, *([self.usb] if self.usb.is_alive() else [])]:
             w.join(max(0.0, deadline - time.monotonic()))
 
 

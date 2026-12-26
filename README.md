@@ -72,6 +72,10 @@ clear_on_exit = true
 port = 5000             # for the phone page and the settings page
 settings = false        # whether the settings page is available
 
+[usb]                   # an Android phone on a cable
+enabled = false
+open_page = true
+
 [displays.g13]          # on by default; the name is up to you
 type = "g13"            # g13 | file | web
 enabled = true
@@ -207,10 +211,26 @@ for full screen. It can also be turned on from the settings page.
 - **Who can see it:** anyone on your network can see what's playing and use the
   buttons. Don't open the port to the internet.
 - **The phone going to sleep:** browsers only let a page keep the screen on over
-  HTTPS or `localhost`, so over Wi-Fi you may need a longer screen timeout.
+  HTTPS or `localhost`, so over Wi-Fi you may need a longer screen timeout. Over
+  USB the page is on `localhost`, so it stays on.
 - **Port:** 5000, shared with the settings page. To change it, use the settings
   page or `super13 settings --port 5001`. If another program is using the port,
   `super13 status` says so.
+
+### Over USB
+
+An Android phone can use a cable instead of the network:
+
+1. Install `adb` on the PC: `brew install --cask android-platform-tools` on
+   Bazzite, or `sudo dnf install android-tools` on Fedora.
+2. On the phone, open Settings, About phone, and tap "Build number" seven times.
+   Then turn on "USB debugging" in the developer options.
+3. Run `super13 usb on`, or use the settings page.
+4. Plug the phone in, and allow USB debugging when it asks.
+
+The page then opens by itself whenever the phone is plugged in. `super13 usb`
+says how it's going. USB debugging gives a computer a lot of control over the
+phone, so only allow it for computers you trust.
 
 ## How it's put together
 
@@ -225,6 +245,7 @@ for full screen. It can also be turned on from the settings page.
 | `super13/modules.py` | Loads easter-egg modules from `~/.config/super13/modules` (see [MODULES.md](MODULES.md)) |
 | `super13/pictures.py`, `svg.py` | Loading artwork; checking SVGs and drawing them in a limited process |
 | `super13/sources/` | Data collected once and shared by all displays |
+| `super13/usb.py` | Connects Android phones over USB with `adb reverse` |
 | `super13/qr.py` | Draws the QR code for the phone's address |
 | `super13/control.py` | The control socket, `$XDG_RUNTIME_DIR/super13.sock` |
 | `super13/moduletool.py` | `super13 module ...` |

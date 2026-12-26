@@ -113,6 +113,7 @@ function draw(s, force) {
   $("done").textContent = s.first_run ? "Finish setup" : "Turn off this page";
   $("about").textContent = `Super13 ${s.version}. Settings are kept in ${s.path}`;
   drawDisplays(s);
+  $("usbstatus").textContent = !s.usb.enabled ? "" : s.usb_status === "Off" ? "Starting" : s.usb_status;
   const dates = document.querySelector("[data-set='clock.date_format']");
   if (dates.options.length !== s.date_formats.length)
     dates.replaceChildren(...s.date_formats.map(([value, text]) => make("option", text, { value })));

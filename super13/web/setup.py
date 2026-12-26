@@ -14,7 +14,8 @@ DATE_FORMATS = ["%a %b %d %Y", "%a %d %b %Y", "%A %d %B", "%A, %B %d", "%Y-%m-%d
                 "%m/%d/%Y"]
 # The plain settings the page may change. Others, such as files to write to,
 # are left to the config file.
-PLAIN = {"stats": ("fahrenheit",),
+PLAIN = {"usb": ("enabled", "open_page"),
+         "stats": ("fahrenheit",),
          "clock": ("twelve_hour", "seconds", "date", "date_format"),
          "nowplaying": ("player", "show_clock", "show_paused")}
 MAX_TEXT = 80
@@ -52,7 +53,7 @@ def view(site):
         "path": site.service.config_path, "address": site.address(), "port": settings["web"]["port"],
         "screens": SCREEN_NAMES, "displays": displays,
         "date_formats": [[f, datetime.now().strftime(f)] for f in formats],
-        "clear_on_exit": settings["clear_on_exit"],
+        "clear_on_exit": settings["clear_on_exit"], "usb_status": site.service.usb.message,
         **{table: {k: settings[table][k] for k in keys} for table, keys in PLAIN.items()},
     }
 
@@ -90,6 +91,8 @@ def change(site, data):
                     raise Refused(f"{problem[0].upper()}{problem[1:]}. Nothing was changed.")
                 settings["web"]["port"] = value
             elif name in PLAIN:
+                if name == "usb" and _table(value, name).get("enabled") is True:
+                    _use_phone_page(settings["displays"])
                 for key, v in _table(value, name).items():
                     if key not in PLAIN[name]:
                         raise Refused(f"{name}.{key} can't be changed here")
@@ -125,6 +128,14 @@ def _module(settings, label, options):
         settings["modules"].pop(key, None)
     else:
         settings["modules"][key] = choice
+
+
+def _use_phone_page(displays):
+    pages = [d for d in displays.values() if d["type"] == "web"]
+    if not pages:
+        _display(displays, "phone", {"enabled": True})
+    elif not any(d["enabled"] for d in pages):
+        pages[0]["enabled"] = True
 
 
 def _display(displays, name, options):

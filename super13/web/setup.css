@@ -14,7 +14,7 @@ small, .status { display: block; font-size: 13.5px; }
 section { margin-top: 20px; padding: 16px 18px 6px; border-radius: 12px; background: var(--card); }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 16px;
   min-height: 52px; padding: 8px 0; border-top: 1px solid var(--line); }
-h2 + .row, #displays > :first-child > .row:first-child, .sub.row { border-top: 0; }
+h2 + .row, .note + .row, #displays > :first-child > .row:first-child, .sub.row { border-top: 0; }
 .row > span { min-width: 0; overflow-wrap: anywhere; }
 .sub.row { min-height: 0; padding: 0 0 12px; color: var(--dim); font-size: 14.5px; }
 .controls { display: flex; align-items: center; gap: 14px; flex: none; }

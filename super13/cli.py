@@ -5,6 +5,7 @@ import argparse
 import os
 import signal
 import sys
+import time
 
 from . import __version__, config, control
 from .screens import SCREENS
@@ -103,6 +104,29 @@ def cmd_phone(args):
     return 0
 
 
+def cmd_usb(args):
+    def switch(settings):
+        from .web.setup import _use_phone_page
+        settings["usb"]["enabled"] = args.switch == "on"
+        if args.switch == "on":
+            _use_phone_page(settings["displays"])
+
+    settings = _update(switch) if args.switch else config.load()[0]
+    if args.switch and not _apply():
+        return 1
+    if not settings["usb"]["enabled"]:
+        print("Phones aren't connected over USB. Turn it on with: super13 usb on")
+        return 0
+    for _ in range(10 if args.switch else 1):       # give it a moment to look
+        status = control.request("status") or ""
+        said = next((line for line in status.splitlines() if line.startswith("usb: ")), "")
+        if said not in ("", "usb: Off"):
+            break
+        time.sleep(0.5)
+    print(said.removeprefix("usb: ") or "The service isn't running.")
+    return 0
+
+
 def cmd_settings(args):
     def change(settings):
         if args.port:
@@ -188,6 +212,10 @@ def main(argv=None):
     p = sub.add_parser("phone", help="show the address of the phone page, or turn it on or off")
     p.add_argument("switch", nargs="?", choices=["on", "off"])
     p.set_defaults(func=cmd_phone)
+
+    p = sub.add_parser("usb", help="use an Android phone over a USB cable, or show how that's going")
+    p.add_argument("switch", nargs="?", choices=["on", "off"])
+    p.set_defaults(func=cmd_usb)
 
     p = sub.add_parser("settings", help="show the address of the settings page, or turn it on "
                                         "or off")

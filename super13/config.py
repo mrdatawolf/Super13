@@ -47,6 +47,10 @@ DEFAULTS = {
         "port": 5000,
         "settings": False,     # the settings page; first_run also turns it on
     },
+    "usb": {                   # the phone page over a cable; see usb.py
+        "enabled": False,
+        "open_page": True,     # open it on the phone when it's plugged in
+    },
     "displays": {
         "g13": {**DISPLAY_DEFAULTS, "type": "g13"},
     },
@@ -99,6 +103,7 @@ NAMED_TABLES = {"displays": DISPLAY_DEFAULTS, "modules": MODULE_DEFAULTS}
 
 COMMENTS = {
     "first_run": "true until setup is finished; makes the settings page available",
+    "open_page": "open the phone page by itself when a phone is plugged in",
     "port": "for the phone page and the settings page",
     "settings": "whether the settings page is available (super13 settings on | off)",
     "screen": "auto | clock | nowplaying | stats  (auto: now playing while a player is active, else idle)",
