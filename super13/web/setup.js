@@ -186,7 +186,8 @@ let steps = [];         // {end, seconds, text(seconds left)} for each part of t
 const CHANGES = { scroll: ["scrolls away", "Scrolling"], rain: ["the rain starts", "Rain, then a wipe"],
                   lightning: ["the lightning starts", "Lightning"],
                   blossoms: ["the blossoms fall", "Cherry blossoms"],
-                  kunai: ["the kunai is thrown", "Kunai"] };
+                  kunai: ["the kunai is thrown", "Kunai"],
+                  web: ["the hero leaps in", "Web"] };
 
 function setSteps(o) {
   steps = [];

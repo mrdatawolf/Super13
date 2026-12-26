@@ -32,7 +32,7 @@ def page_version(folder=os.path.dirname(os.path.abspath(__file__))):
     a page left open on a phone reloads after any update."""
     digest = hashlib.sha256()
     for name in sorted(os.listdir(folder)):
-        if name.endswith((".html", ".css", ".js")):
+        if name.endswith((".html", ".css", ".js", ".svg")):
             with open(os.path.join(folder, name), "rb") as f:
                 digest.update(name.encode() + b"\0" + f.read())
     return f"{__version__}-{digest.hexdigest()[:12]}"

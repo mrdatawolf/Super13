@@ -9,10 +9,13 @@ of old, new and t, from 0 to 1, and frames can be skipped.
 """
 import functools
 import math
+import os
 import random
+import re
 
 from PIL import Image, ImageChops, ImageDraw
 
+from .. import svg
 from . import transitions as timing
 
 NIGHT = (0, 0, 0)
@@ -397,4 +400,87 @@ def kunai(old, new, t):
     return img
 
 
-EFFECTS = {"scroll": scroll, "rain": rain, "lightning": lightning, "blossoms": blossoms, "kunai": kunai}
+# -------------------------------------------------------------------- web
+
+HEROES = tuple(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", name)
+               for name in ("hero-leap.svg", "hero-shoot.svg"))
+MIDDLES = ((236 / 446, 212 / 402), (196 / 430, 134 / 296))      # where 0, 0 is in them
+SILK = (228, 236, 246)
+SUIT = ((7, 8, 13), (138, 10, 24), (211, 20, 31), (245, 67, 74), (13, 39, 102), (27, 80, 196), (74, 140, 255),
+        (185, 210, 238), (255, 255, 255))
+
+
+@functools.lru_cache(maxsize=4)
+def _hero(pose, height):
+    """(picture, mask, scale) of the hero in few colors, or None if this
+    computer can't draw SVGs."""
+    try:
+        with open(HEROES[pose], "rb") as f:
+            # Without the finest lines, which take long to send.
+            plainer = re.sub(rb'<path [^>]*stroke-width="1\.[12]"[^>]*/>', b"", f.read())
+        img = svg.render(plainer, (4 * height, height)).convert("RGBA")
+    except (OSError, svg.SvgError):
+        return None
+    mask = img.getchannel("A").point(lambda v: 255 if v > 127 else 0)
+    palette = Image.new("P", (1, 1))
+    palette.putpalette([v for color in SUIT for v in color])
+    few = img.convert("RGB").quantize(palette=palette, dither=Image.Dither.NONE).convert("RGB")
+    return few, mask, img.height / (402, 296)[pose]
+
+
+def web(old, new, t):
+    """A masked hero leaps in, lands and fires a web that covers old; it tears
+    open on new."""
+    torn, spun = timing.web_grown(t)
+    if torn >= 1:
+        return new.copy()
+    w, h = old.size
+    # The landing knocks old out, so that the hero stands out.
+    img = old.copy() if t < timing.LANDED else Image.new("RGB", old.size)
+    if t <= 0:
+        return img
+    d = ImageDraw.Draw(img)
+    pose, x, y = timing.hero_at(t)
+    hero = _hero(pose, round(h * (0.72, 0.7)[pose]))
+    cx, cy, scale = round(w / 2 + x * w), round((0.5, 0.52)[pose] * h + y * h), 0.62
+    if hero:
+        shape, mask, scale = hero
+        if t < timing.HUNG:         # swinging on a thread
+            hx, hy = cx + 172 * scale, cy - 186 * scale
+            _thread(d, [(hx, hy), (hx + 60, -60)])
+        img.paste(shape, (round(cx - MIDDLES[pose][0] * shape.width),
+                          round(cy - MIDDLES[pose][1] * shape.height)), mask)
+    since = (t - timing.LANDED) * timing.WEB_TIME
+    if 0 <= since < 0.3:            # dust
+        for side in (-1, 1):
+            for i in range(4):
+                px, py = cx + side * (70 + i * 34 + 190 * since), cy + 150 * scale - i * 5 - 40 * since
+                r = (9 - i) * (1 - since / 0.3)
+                d.ellipse((px - r, py - r, px + r, py + r), fill=(120, 128, 140))
+    if timing.SHOT <= t < timing.STUCK + 0.02:
+        age = min(1, (t - timing.SHOT) / (timing.STUCK - timing.SHOT))
+        hx, hy = cx + timing.HAND[0] * scale, cy + timing.HAND[1] * scale
+        bx, by, r = hx + (w / 2 - hx) * age, hy + (h / 2 - hy) * age, 5 + 17 * age * age
+        _thread(d, [(hx, hy), (bx, by)])
+        d.ellipse((bx - r, by - r, bx + r, by + r), fill=SILK, outline=NIGHT, width=2)
+    if spun > 0:
+        joints = timing.web_joints(w, h, 14, 7)
+        reach = joints[0][-1][2]
+        if torn:
+            hole = Image.new("1", img.size)
+            ImageDraw.Draw(hole).polygon(timing.web_hole(joints, torn * reach), fill=1)
+            img.paste(new, (0, 0), hole)
+        lines = timing.web_threads(joints, torn * reach, spun * reach)
+        for line in lines:
+            d.line(line, fill=NIGHT, width=6)
+        for line in lines:
+            d.line(line, fill=SILK, width=3)
+    return img
+
+
+def _thread(d, line):
+    d.line(line, fill=NIGHT, width=7)
+    d.line(line, fill=SILK, width=3)
+
+
+EFFECTS = {"scroll": scroll, "rain": rain, "lightning": lightning, "blossoms": blossoms, "kunai": kunai, "web": web}

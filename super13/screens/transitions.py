@@ -32,6 +32,27 @@ KUNAI_TIME = 3.4        # seconds for the throw and the pull
 THROW = (0.05, 0.2)     # when the kunai sets off and hits, as parts of that
 PULL = (0.46, 0.87)     # when the fighter is dragged back
 
+WEB_TIME = 4.8          # seconds for a hero to leap in and web the display
+SWUNG, HUNG = 0.17, 0.25        # when the hero is at the middle, and drops
+LANDED, SHOT = 0.31, 0.45       # when they're in a crouch, and fire
+STUCK, SPUN = 0.5, 0.67         # when the web hits, and covers everything
+TEAR = (0.76, 0.97)             # when it's torn open, with new behind it
+
+# The hero's two poses, (x, y, half the thickness) at each joint, back to
+# front. They're the ones in web/hero-leap.svg and web/hero-shoot.svg.
+LEAPING = (((20, 58, 25), (108, 62, 18), (62, 128, 12), (44, 162, 8)),
+           ((-20, 58, 25), (-112, 24, 18), (-74, 108, 12), (-50, 140, 8)),
+           ((54, -46, 18), (118, -92, 14), (156, -150, 11), (170, -180, 16)),
+           ((-54, -42, 18), (-122, -62, 14), (-176, -14, 11), (-200, 14, 16)),
+           ((0, -34, 46), (0, 14, 32), (0, 52, 32)))
+CROUCHING = (((22, 66, 25), (104, 72, 18), (176, 128, 12), (212, 138, 9)),
+             ((-22, 64, 25), (-96, 34, 19), (-84, 112, 13), (-116, 136, 9)),
+             ((0, -14, 46), (4, 24, 32), (4, 60, 32)),
+             ((58, -14, 18), (96, 46, 14), (74, 112, 11), (71, 136, 16)),
+             ((-57, -16, 18), (-108, 8, 15), (-122, -34, 14), (-126, -74, 19)))
+HEADS = ((0, -88, 40), (6, -62, 42))
+HAND = (-126, -92)              # where the web leaves it
+
 # The fighter's limbs, from where the kunai hit: (x, y, thickness) at each
 # joint, on a display 43 pixels high.
 FIGHTER = (((9, -14, 10),),                                     # head
@@ -277,6 +298,143 @@ def kunai(img, old, new, t):
                        (x - 8, y + 4 + grow)], fill=color)
 
 
+def hero_at(t):
+    """Where the hero is at t: (pose, x, y), from the middle of the display and
+    as parts of its width and height. The poses are 0, leaping, and 1."""
+    if t < SWUNG:
+        left = (1 - t / SWUNG) ** 1.6
+        return 0, 0.75 * left, -0.03 - 0.95 * left + 0.5 * left * (1 - left)
+    if t < HUNG:
+        return 0, 0, -0.03 - 0.02 * math.sin((t - SWUNG) / (HUNG - SWUNG) * math.pi)
+    if t < LANDED:
+        return 0, 0, -0.03 + 0.07 * ((t - HUNG) / (LANDED - HUNG)) ** 2
+    return 1, 0, 0
+
+
+@functools.lru_cache(maxsize=4)
+def web_joints(width, height, spokes, rings):
+    """Where a web's threads cross, for each spoke from the middle out:
+    [(x, y, how far out)]. The last ones are beyond the corners."""
+    rng = random.Random(62)
+    reach = math.hypot(width, height) / 2 * 1.2
+    out = []
+    for i in range(spokes):
+        way = math.tau * (i + rng.uniform(-0.22, 0.22)) / spokes
+        far = [reach * ((k + (rng.uniform(-0.12, 0.12) if 0 < k < rings else 0)) / rings) ** 1.15
+               for k in range(rings + 1)]
+        out.append([(width / 2 + math.cos(way) * r, height / 2 + math.sin(way) * r, r) for r in far])
+    return out
+
+
+def web_threads(joints, inner, outer):
+    """The parts of the web between those distances from the middle, as lines."""
+    lines, middle = [], joints[0][0]
+    for spoke, after in zip(joints, joints[1:] + joints[:1]):
+        x, y, far = spoke[-1]
+        ux, uy = (x - middle[0]) / far, (y - middle[1]) / far
+        if inner < outer:
+            lines.append([(middle[0] + ux * r, middle[1] + uy * r) for r in (inner, min(outer, far))])
+        for a, b in zip(spoke[1:], after[1:]):
+            if inner < min(a[2], b[2]) and max(a[2], b[2]) <= outer:
+                # It sags towards the middle.
+                bend = [(a[i] + b[i]) / 2 + (middle[i] - (a[i] + b[i]) / 2) * 0.24 for i in (0, 1)]
+                lines.append([tuple(a[i] * (1 - q) ** 2 + 2 * bend[i] * q * (1 - q) + b[i] * q * q
+                                    for i in (0, 1)) for q in (0, 0.25, 0.5, 0.75, 1)])
+    return lines
+
+
+def web_hole(joints, far):
+    """The outline of a hole torn that far from the middle."""
+    (mx, my, _), points = joints[0][0], []
+    for spoke, after in zip(joints, joints[1:] + joints[:1]):
+        ends = [(s[-1][0] - mx, s[-1][1] - my) for s in (spoke, after)]
+        ways = [math.atan2(y, x) for x, y in ends]
+        half = ways[0] + ((ways[1] - ways[0]) % math.tau) / 2
+        points += [(mx + math.cos(ways[0]) * far * 0.86, my + math.sin(ways[0]) * far * 0.86),
+                   (mx + math.cos(half) * far * 1.08, my + math.sin(half) * far * 1.08)]
+    return points
+
+
+def web_grown(t):
+    """How much of the web there is at t, from 0 to 1: (torn away, spun)."""
+    spun = max(0.0, min(1.0, (t - STUCK) / (SPUN - STUCK)))
+    torn = max(0.0, min(1.0, (t - TEAR[0]) / (TEAR[1] - TEAR[0])))
+    return torn ** 1.7, 1 - (1 - spun) ** 1.6
+
+
+@functools.lru_cache(maxsize=4)
+def _hero(pose, height):
+    """(shape, outline, where the middle is, scale) of the hero, as masks."""
+    scale = height / (370, 280)[pose]
+    big, left, up = 6, round(215 * scale) + 2, round((195, 115)[pose] * scale) + 2
+    size = left * 2 + 4, height + 8
+    img, whole = (Image.new("L", (size[0] * big, size[1] * big)) for _ in range(2))
+    d, o = ImageDraw.Draw(img), ImageDraw.Draw(whole)
+
+    def limb(joints, grow, color, *draws):
+        for (ax, ay, a), (bx, by, b) in zip(joints, joints[1:] or joints):
+            for i in range(25):
+                x, y, r = (p + (q - p) * i / 24 for p, q in ((ax, bx), (ay, by), (a, b)))
+                x, y = (x * scale + left) * big, (y * scale + up) * big
+                r = max(0.9, r * scale * 0.95) * big + grow * big
+                for draw in draws:
+                    draw.ellipse([x - r, y - r, x + r, y + r], fill=color)
+    for joints in (LEAPING, CROUCHING)[pose]:
+        limb(joints, 1, 0, d)       # a dark edge between limbs
+        limb(joints, 0, 255, d)
+        limb(joints, 1.3, 255, o)
+    x, y, r = HEADS[pose]
+    limb([(x, y, r + 4)], 1, 0, d)
+    limb([(x, y - 4, r), (x, y + 10, r * 0.8)], 0, 255, d)
+    limb([(x, y, r + 4)], 1.3, 255, o)
+    for side in (-1, 1):            # eyes
+        points = [(x + side * 5, y + 16), (x + side * 34, y - 14), (x + side * 30, y + 14), (x + side * 16, y + 24)]
+        d.polygon([((px * scale + left) * big, (py * scale + up) * big) for px, py in points], fill=0)
+    shape, outline = (i.resize(size, Image.BOX).point(lambda v: 255 if v > 120 else 0).convert("1")
+                      for i in (img, whole))
+    return shape, outline, (left, up), scale
+
+
+def web(img, old, new, t):
+    """A masked hero leaps in, lands and fires a web that covers old; it tears
+    open on new."""
+    w, h = img.size
+    fallen = max(0.0, (t - LANDED) / 0.1)       # the landing shakes old loose
+    if fallen < 1:
+        img.paste(old, (0, round(h * fallen * fallen)))
+    d = ImageDraw.Draw(img)
+    pose, x, y = hero_at(t)
+    shape, outline, (left, up), scale = _hero(pose, h - 3)
+    cx, cy = round(w / 2 + x * w), round((0.52, 0.41)[pose] * h + y * h)
+    if t > 0:
+        img.paste(0, (cx - left, cy - up), outline)
+        img.paste(1, (cx - left, cy - up), shape)
+    if 0 < t < HUNG:                # swinging on a thread
+        hx, hy = cx + 172 * scale, cy - 190 * scale
+        _draw_bolt(d, [(hx, hy), (hx + 30, -20)], 1)
+    hx, hy = cx + HAND[0] * scale, cy + HAND[1] * scale
+    if SHOT <= t < STUCK + 0.03:
+        age = min(1, (t - SHOT) / (STUCK - SHOT))
+        bx, by, r = hx + (w / 2 - hx) * age, hy + (h / 2 - hy) * age, 1 + 3 * age
+        _draw_bolt(d, [(hx, hy), (bx, by)], 1)
+        d.ellipse([bx - r - 1, by - r - 1, bx + r + 1, by + r + 1], fill=0)
+        d.ellipse([bx - r, by - r, bx + r, by + r], fill=1)
+    torn, spun = web_grown(t)
+    if torn >= 1:
+        img.paste(new)
+    elif spun > 0:
+        joints = web_joints(w, h, 12, 5)
+        reach = joints[0][-1][2]
+        if torn:
+            hole = Image.new("1", img.size)
+            ImageDraw.Draw(hole).polygon(web_hole(joints, torn * reach), fill=1)
+            img.paste(new, (0, 0), hole)
+        lines = web_threads(joints, torn * reach, spun * reach)
+        for color, width in ((0, 3), (1, 1)):
+            for line in lines:
+                d.line(line, fill=color, width=width)
+
+
 # name: (function, seconds)
 TRANSITIONS = {
     "scroll": (scroll, 2.0),
@@ -284,6 +442,7 @@ TRANSITIONS = {
     "lightning": (lightning, STORM_TIME),
     "blossoms": (blossoms, BLOSSOM_TIME),
     "kunai": (kunai, KUNAI_TIME),
+    "web": (web, WEB_TIME),
 }
 
 # When a module's `shout` appears, as a part of the transition. For any other,
