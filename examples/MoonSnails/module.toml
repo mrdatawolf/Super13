@@ -1,0 +1,17 @@
+# Moon Snails: an invented series, to show how modules work.
+# The artwork was drawn for Super13 and is free to reuse (GPL-3.0-or-later).
+
+# The name to look for in the title or file name.
+match = "moon snails"
+
+# Films or shows that belong to it even when the title doesn't say so.
+titles = "The Long Slither, Escargot Nights"
+
+# After franchise.svg, show the film's or show's name in large letters.
+series_card = true
+
+# How to get from the first picture to the second: scroll, rain, or "" for a cut.
+transition = "scroll"
+
+# How long each picture gets, in seconds.
+splash_seconds = 5

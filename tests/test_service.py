@@ -1,0 +1,175 @@
+import os
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+
+from PIL import Image
+
+from super13 import control, modules, service
+from super13.displays import DISPLAYS, Display
+
+
+class FakeDisplay(Display):
+    """Behaves as FakeDisplay.plan[device] says."""
+    type = "fake"
+    size = (160, 43)
+    plan = {}
+    made = []
+
+    def __init__(self, options):
+        super().__init__(options)
+        self.shown = self.opened = self.closed = self.cleared = 0
+        self.made.append(self)
+
+    def _do(self, action):
+        self.plan.get(self.options["device"], lambda *_: None)(self, action)
+
+    def open(self):
+        self._do("open")
+        self.opened += 1
+
+    def show(self, img):
+        self._do("show")
+        self.shown += 1
+
+    def clear(self):
+        self.cleared += 1
+
+    def close(self):
+        self.closed += 1
+
+
+class FakeSources:
+    def __init__(self, settings):
+        self.media = mock.Mock(error=None)
+        self.media.get.side_effect = lambda now: (None, now)
+
+
+def wait_for(check, timeout=5):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if check():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+class ServiceTest(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir = d.name
+        self.path = os.path.join(d.name, "config.toml")
+        FakeDisplay.plan, FakeDisplay.made = {}, []
+        for p in (mock.patch.dict(DISPLAYS, fake=FakeDisplay),
+                  mock.patch.object(service, "Sources", FakeSources),
+                  mock.patch.object(modules, "folders", lambda: [os.path.join(d.name, "modules")]),
+                  mock.patch.object(service, "DEVICE_RETRY", 0.05),
+                  mock.patch.object(service, "log")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def start(self, text, **kw):
+        self.write(text)
+        s = service.Service(self.path, **kw)
+        self.addCleanup(s.stop)
+        return s
+
+    def write(self, text):
+        # The real G13 is on by default: keep it out of these tests.
+        with open(self.path, "w") as f:
+            f.write("[displays.g13]\nenabled = false\n" + text)
+
+    def test_file_display(self):
+        png = os.path.join(self.dir, "out.png")
+        s = self.start(f'[displays.file]\ndevice = "{png}"\n')
+        self.assertTrue(wait_for(lambda: os.path.exists(png)))
+        with Image.open(png) as img:
+            self.assertEqual(img.size, (160, 43))
+            self.assertIsNotNone(img.getbbox())
+        s.stop()
+        with Image.open(png) as img:
+            self.assertIsNone(img.getbbox())    # cleared on exit
+
+    def test_blocked_and_exiting_displays_dont_affect_others(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def exits(d, action):
+            raise SystemExit(0)
+        FakeDisplay.plan = {"stuck": lambda d, a: release.wait(), "exits": exits}
+        s = self.start("".join(f'[displays.{n}]\ntype = "fake"\ndevice = "{n}"\n'
+                               for n in ("stuck", "exits", "good")))
+        good = s.workers["good"]
+        self.assertTrue(wait_for(lambda: good.display.shown >= 2))
+        self.assertTrue(s.workers["exits"].is_alive())
+        self.assertIn("good: screen=clock mode=auto type=fake", s.command("status"))
+        self.assertIn("stuck: screen=none", s.command("status"))
+
+    def test_unplug_and_replug(self):
+        broken = threading.Event()
+
+        def flaky(d, action):
+            if broken.is_set():
+                raise OSError("unplugged")
+        FakeDisplay.plan = {"x": flaky}
+        s = self.start('[displays.a]\ntype = "fake"\ndevice = "x"\nscreen = "clock"\n')
+        d = s.workers["a"].display
+        self.assertTrue(wait_for(lambda: d.shown))
+        broken.set()
+        self.assertTrue(wait_for(lambda: d.closed))
+        self.assertIn("device=none", s.command("status"))
+        broken.clear()
+        before = d.shown
+        self.assertTrue(wait_for(lambda: d.shown > before))
+
+    def test_choosing_screens(self):
+        s = self.start('[displays.a]\ntype = "fake"\n[displays.b]\ntype = "fake"\n')
+        s.command("screen nowplaying b")
+        self.assertTrue(wait_for(lambda: s.workers["b"].shown == "nowplaying"))
+        self.assertEqual(s.workers["a"].mode, "auto")
+        s.command("screen clock")
+        self.assertEqual([w.mode for w in s.workers.values()], ["clock", "clock"])
+        for bad in ("", "nope", "screen", "screen nope", "screen clock nope"):
+            self.assertTrue(s.command(bad).startswith("error"), bad)
+
+    def test_config_changes(self):
+        s = self.start('[displays.a]\ntype = "fake"\n[displays.b]\ntype = "fake"\n')
+        a, b = s.workers["a"], s.workers["b"]
+        self.assertTrue(wait_for(lambda: b.display.shown))
+        s.command("screen nowplaying a")
+        self.write('[displays.a]\ntype = "fake"\nscreen = "clock"\n[displays.c]\ntype = "fake"\n'
+                   '[displays.d]\ntype = "nope"\n')
+        os.utime(self.path, ns=(1, 1))
+        s.check_config()
+        self.assertEqual(list(s.workers), ["a", "c"])
+        self.assertIs(s.workers["a"], a)            # kept running
+        self.assertEqual(a.mode, "clock")           # the config takes over again
+        self.assertFalse(b.is_alive())
+        self.assertEqual(b.display.cleared, 1)
+
+    def test_modules_are_loaded_and_reloaded(self):
+        s = self.start('[displays.a]\ntype = "fake"\n[[nowplaying.eggs]]\nmatch = "mine"\n')
+        a = s.workers["a"]
+        eggs = lambda: [e["match"].strip() for e in a._screens["nowplaying"].eggs]
+        self.assertTrue(wait_for(lambda: a._screens and eggs() == ["mine"]))
+        folder = os.path.join(self.dir, "modules", "New")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "module.toml"), "w") as f:
+            f.write('match = "new show"\n')
+        s.check_config()
+        self.assertTrue(wait_for(lambda: eggs() == ["mine", "new show"]))
+
+    def test_control_socket(self):
+        path = os.path.join(self.dir, "s.sock")
+        sock = control.open_socket(path)
+        self.addCleanup(sock.close)
+        long = "ok\n" + "x" * 9000
+        t = threading.Thread(target=lambda: (time.sleep(0.1), control.serve(sock, lambda c: long)))
+        t.start()
+        self.assertEqual(control.request("status", path), long)
+        t.join()
+        with self.assertRaises(SystemExit):
+            control.open_socket(path)

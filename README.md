@@ -1,0 +1,175 @@
+# Super13
+
+Puts a clock, what's playing and (later) PC stats on small displays. It grew
+out of `g13-display`, which did this for the Logitech G13 only.
+Super13 can run several displays at once, each with its own screen.
+
+**Status:** the G13 does everything the original did. Next is a web page
+display for phones, then PC stats, then other USB LCDs.
+
+## Install
+
+You need Linux 6.19 or later (for the kernel's G13 driver), Python 3.11 or
+later, Pillow, and `python3-gobject` for now playing. SVG artwork also needs
+`python3-cairo` and `librsvg2`. Bazzite and Fedora
+desktops already have the Python packages.
+
+```sh
+./install.sh            # copy to ~/.local/share/super13, link the command,
+                        # install the user service (doesn't start it)
+./install.sh --enable   # also switch from g13-display to super13
+```
+
+The first install or run copies your `g13-display` settings. The old program, its
+settings and its artwork are left in place, so you can switch back:
+
+```sh
+systemctl --user disable --now super13
+systemctl --user enable --now g13-display
+```
+
+To try it from the repo without installing, stop any running service and use
+`bin/super13 run`. Its log is `journalctl --user -u super13 -f` once installed.
+
+## Use
+
+```sh
+super13 status                    # what each display is doing
+super13 screen clock              # on every display, until the config changes
+super13 screen nowplaying g13     # on one display
+super13 screen auto --save        # also save it
+super13 g13 --help                # G13 test patterns, text, artwork, backlight
+```
+
+`auto` shows now playing while a player is playing or paused, else the clock.
+
+## Settings
+
+`~/.config/super13/config.toml`. Every setting is optional, and changes are
+picked up within a second.
+
+```toml
+clear_on_exit = true
+
+[displays.g13]          # on by default; the name is up to you
+type = "g13"            # g13 | file
+enabled = true
+screen = "auto"         # auto | clock | nowplaying
+device = ""             # empty finds the G13
+
+[displays.preview]      # a PNG file, for trying things without hardware
+type = "file"
+device = "/tmp/preview.png"
+
+[clock]
+twelve_hour = false
+seconds = true
+date = true
+date_format = "%a %b %d %Y"
+
+[nowplaying]
+player = ""             # e.g. "vlc"; empty means whichever is playing
+show_clock = true
+show_paused = true
+```
+
+Particular films and shows can have their own artwork: see
+[Modules](#modules).
+
+### Franchises
+
+A track can open with two full-screen pictures, each for `splash_seconds`,
+before the last one shrinks into the left panel of the normal layout. With your
+own artwork for a show:
+
+```toml
+[[nowplaying.eggs]]             # Star Wars, then Ahsoka
+match = "ahsoka"
+intro = "~/.config/g13/eggs/star-wars-splash.png"
+splash = "~/.config/g13/eggs/ahsoka-splash.png"
+logo = "~/.config/g13/eggs/ahsoka-logo.png"
+```
+
+For the rest of a franchise, `series_card` letters the show's or film's name
+from the title, and uses it in the left panel too:
+
+```toml
+[[nowplaying.eggs]]             # Star Wars, then ANDOR
+match = "star wars"
+titles = "Andor, The Mandalorian, Rogue One"
+series_card = true
+splash = "~/.config/g13/eggs/star-wars-splash.png"
+logo = "~/.config/g13/eggs/star-wars-logo.png"   # when there's no other name
+```
+
+`transition` animates the change from the first picture to the second. It
+starts two seconds before `splash_seconds` is up, and the second picture still
+gets all of its own time.
+
+- `"scroll"`: the first scrolls up off the display, with the second following.
+- `"rain"`: falling lines wash the first away, then a wipe leaves the second.
+
+`titles` lists names that belong to the franchise even when `match` isn't in
+the title. Pausing shows `splash`. The first matching entry wins, so keep
+shows with their own artwork above their franchise.
+
+### Modules
+
+Easter eggs can also be folders in `~/.config/super13/modules`, which are
+easier to share than config entries. They hold settings and pictures, never
+code. **[Make your own easter-egg module](MODULES.md)** explains how, with an
+example to copy in [`examples/MoonSnails`](examples/MoonSnails).
+
+While making a module, neither of these needs a G13 or the service:
+
+```sh
+super13 module check                      # every installed module
+super13 module check ~/work/MyShow        # one folder, before installing it
+super13 module preview "Ahsoka S01E01"    # stills in super13-preview.png
+super13 module preview "Ahsoka S01E01" -o ahsoka.gif    # the G13 opening, moving
+```
+
+`preview` takes a title as your player would show it. The stills also show the
+artwork at a phone's size. Add `--module FOLDER` to try one that isn't
+installed.
+
+To change a module from your config without editing it:
+
+```toml
+[modules.StarWars]
+splash_seconds = 4              # also for the shows inside it
+
+[modules."StarWars/Ahsoka"]
+enabled = false
+```
+
+`[[nowplaying.eggs]]` entries in the config are tried before any module.
+
+See [G13.md](G13.md) for testing the G13's display, preparing artwork for it, and
+what else the kernel offers.
+
+## How it's put together
+
+| Path | Purpose |
+| --- | --- |
+| `super13/service.py` | One worker thread per display, config reloading, control commands |
+| `super13/displays/` | Display types: `g13`, `file` |
+| `super13/screens/` | What can be shown; layouts are designed for 160x43 so far |
+| `super13/modules.py` | Loads easter-egg modules from `~/.config/super13/modules` (see [MODULES.md](MODULES.md)) |
+| `super13/pictures.py`, `svg.py` | Loading artwork; checking SVGs and drawing them in a limited process |
+| `super13/sources/` | Data collected once and shared by all displays |
+| `super13/control.py` | The control socket, `$XDG_RUNTIME_DIR/super13.sock` |
+| `super13/moduletool.py` | `super13 module ...` |
+| `super13/g13tool.py` | `super13 g13 ...` |
+| `super13/vendor/turing/` | LCD drivers from turing-smart-screen-python, not connected yet |
+
+Displays on serial ports should always be set up by hand, never found by
+guessing: other devices, such as radios and Arduinos, use the same ports.
+
+Run the tests with `python3 -m unittest`. They don't touch the G13.
+
+## License
+
+GPL-3.0-or-later. See [LICENSE](LICENSE). The LCD drivers in
+`super13/vendor/turing` are by Matthieu Houdebine and contributors, under the
+same license.

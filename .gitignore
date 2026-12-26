@@ -1,0 +1,46 @@
+# Private reference material, including film artwork: never publish
+/Samples/
+
+# Pictures and animations from `super13 module preview`
+super13-preview.*
+/*.png
+/*.gif
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+/build/
+/dist/
+.pytest_cache/
+.coverage
+
+# Android, for a possible phone app
+.gradle/
+local.properties
+*.apk
+*.aab
+
+# Secrets and signing keys
+.env
+.env.*
+*.pem
+*.key
+*.jks
+*.keystore
+
+# Personal editor and tool settings
+.vscode/
+.idea/
+.claude/settings.local.json
+*.swp
+*~
+
+# Logs, leftovers and system files
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db

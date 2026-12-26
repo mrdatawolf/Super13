@@ -1,0 +1,14 @@
+[Unit]
+Description=Super13: screens for the G13 and other small displays
+Documentation=file://%h/.local/share/super13/README.md
+After=graphical-session.target
+# The older service draws on the same LCD.
+Conflicts=g13-display.service
+
+[Service]
+ExecStart=%h/.local/bin/super13 run
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

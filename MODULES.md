@@ -1,0 +1,163 @@
+# Make your own easter-egg module
+
+A module gives a film or show its own opening on the display. When you start
+an episode, its pictures play full screen, and then the last one shrinks into
+the left side of the normal now-playing layout.
+
+A module is just a folder with some settings and pictures. There's no code to
+write, and modules can't contain any.
+
+## Start from the example
+
+[`examples/MoonSnails`](examples/MoonSnails) is a complete module for an
+invented series. See what it does:
+
+```sh
+super13 module preview "Shellbound S01E01" --module examples/MoonSnails -o snails.gif
+```
+
+Then copy the folder, rename it, and change things. To install a module, put
+its folder in `~/.config/super13/modules`. It's picked up within a second or
+so, and so is every change you make there.
+
+## The smallest module
+
+Make a folder with a file called `module.toml` in it, and one picture:
+
+```
+MyShow/
+  module.toml
+  splash.png
+```
+
+```toml
+match = "my show"
+```
+
+That's enough. Whenever "my show" is in the title or file name, `splash.png`
+fills the display, then shrinks into the left side.
+
+`match` ignores capitals and punctuation, and only matches whole words. So
+`my show` matches "My.Show.S01E02.mkv" but not "My Showreel".
+
+## Pictures
+
+| Name | When it's shown |
+| --- | --- |
+| `franchise` | first, for this folder and the shows inside it |
+| `splash` | after the franchise, and whenever playback is paused |
+| `logo` | on the left while playing; without one, `splash` is made smaller |
+
+All of them are optional. Pausing shows `franchise` if there's no `splash`. Each
+can be an SVG, PNG or JPEG file.
+
+### Making them look good on a G13
+
+The G13's display is 160 pixels wide, 43 high, and every pixel is either on or
+off. The space for `logo` is 53 by 43.
+
+- **Bright parts light up**, so use bright shapes on a black or clear
+  background. A picture drawn only in dark ink on a clear background also
+  works: its shape is lit.
+- **Keep it bold.** Lines should be at least 2 pixels wide at that size.
+- **In an SVG**, use `viewBox="0 0 160 43"` so that 1 unit is 1 pixel. Lines
+  with an odd width are sharpest at half positions, such as `y="4.5"`; those
+  with an even width, at whole ones.
+
+If a picture is too detailed, add a version made by hand for that size, with
+the size in its name:
+
+```
+splash.svg            for phones and larger displays
+splash.160x43.png     for the G13
+```
+
+The size in the name is always the display's, so a logo for the G13 is
+`logo.160x43.png`, even though the picture itself is up to 53 wide. To turn a
+photo or poster into one, start with:
+
+```sh
+super13 g13 convert poster.jpg splash.160x43.png --size splash --preview
+super13 g13 convert poster.jpg logo.160x43.png --size logo --preview
+```
+
+### SVG rules
+
+Because modules get shared, only plain drawings are accepted. A file is
+refused if it has scripts, animation, links to other files or websites,
+embedded images, or filters such as blurs, or if it's over 1 MB. Two things
+help when saving from a drawing program:
+
+- save as **plain SVG**;
+- turn text into paths, as other people may not have your font.
+
+## A franchise with several shows
+
+Put shows in folders inside their franchise:
+
+```
+MoonSnails/
+  module.toml           match = "moon snails"
+  franchise.svg
+  logo.svg
+  Shellbound/
+    module.toml         match = "shellbound"
+    splash.svg
+    logo.svg
+  NightGarden/
+    module.toml         match = "night garden"
+```
+
+- Each show starts with the franchise's picture, and uses its settings unless
+  it has its own.
+- **Shellbound** has artwork, so that comes next.
+- **NightGarden** has none, so its name is written in large letters instead.
+- The innermost match wins: "Moon Snails: Shellbound" gets Shellbound.
+
+## Settings
+
+Everything that can go in `module.toml`:
+
+| Setting | What it does | If left out |
+| --- | --- | --- |
+| `match` | the name to look for (required) | |
+| `titles` | more names, separated by commas, for shows or films that don't mention the franchise | none |
+| `series_card` | `true` writes the show's or film's name in large letters after the first picture | `false`, but always on for a show with no `splash` |
+| `transition` | from the first picture to the second: `"scroll"`, `"rain"`, or `""` for a straight cut | `""` |
+| `splash_seconds` | how long each picture gets, from 0 to 60 | 6 |
+| `panel_width` | width of the space on the left, in pixels | 53 |
+
+Shows inherit the last four from their franchise. `series_card` isn't
+inherited by a show that has its own `splash`.
+
+`transition` starts 2 seconds before the first picture's time is up. The scroll
+takes 2 seconds; the rain takes 3.2.
+
+## Check your work
+
+Neither of these needs a G13:
+
+```sh
+super13 module check MyShow
+super13 module preview "My Show S01E01" --module MyShow
+super13 module preview "My Show S01E01" --module MyShow -o myshow.gif
+```
+
+`check` lists what was found, and explains any mistakes. `preview` takes a
+title as your player would show it. It saves either stills, including the
+artwork at a phone's size, or an animation of the whole opening.
+
+If an installed module doesn't show up, run `super13 module check` with no
+folder. If that's fine, compare `match` with the title your player shows.
+
+## Sharing
+
+Share the whole folder, for example as a zip file. Before you do:
+
+- run `super13 module check` on it;
+- only include artwork you're allowed to share. Logos and stills from films
+  and shows usually belong to someone else, so making a module for yourself is
+  one thing and publishing it is another. Drawing your own is the safe choice.
+
+Super13 treats every module as untrusted: it reads only the settings and
+picture names above, checks each file, and skips anything that's wrong.

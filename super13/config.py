@@ -1,0 +1,243 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Patrick Moon
+"""Settings for super13, stored in ~/.config/super13/config.toml.
+
+Every setting has a default, so the file is optional and may contain only the
+settings you want to change. load() never fails on a bad file: it falls back
+to the defaults and reports what it ignored. save() writes the whole config
+back out, for tools such as a future settings GUI.
+"""
+import copy
+import json
+import os
+import re
+import tomllib
+
+CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "super13")
+CONFIG_PATH = os.path.join(CONFIG_DIR, "config.toml")
+# The older g13-display's settings, which `super13 migrate` copies.
+G13_CONFIG_PATH = os.path.join(os.path.dirname(CONFIG_DIR), "g13", "config.toml")
+
+# One [displays.NAME] table. NAME is up to you.
+DISPLAY_DEFAULTS = {
+    "type": "",                # a displays.DISPLAYS key; empty = same as NAME
+    "enabled": True,
+    "screen": "auto",          # auto | clock | nowplaying
+    "device": "",              # empty = find it (g13); the PNG to write (file)
+}
+
+# One [modules.NAME] table, for changing an easter-egg module without editing
+# it. NAME is its folder, such as StarWars or "StarWars/Ahsoka"; settings also
+# apply to the folders inside it.
+MODULE_DEFAULTS = {
+    "enabled": True,
+    "splash_seconds": 0.0,     # 0 = as the module says
+}
+
+# Top-level keys, then the displays, then one table per screen. Types here are
+# enforced on load.
+DEFAULTS = {
+    "clear_on_exit": True,     # blank the displays when super13 stops
+    "displays": {
+        "g13": {**DISPLAY_DEFAULTS, "type": "g13"},
+    },
+    "modules": {},
+    "clock": {
+        "twelve_hour": False,
+        "seconds": True,
+        "date": True,
+        "date_format": "%a %b %d %Y",
+    },
+    "nowplaying": {
+        "player": "",          # MPRIS name such as "vlc"; empty = whichever is playing
+        "show_clock": True,    # small HH:MM in the corner (follows clock.twelve_hour)
+        "show_paused": True,   # in auto mode, keep showing a paused player
+        "eggs": [],            # easter eggs: see EGG_DEFAULTS
+    },
+}
+
+# One [[nowplaying.eggs]] entry. When `match` appears in the title or file
+# name (case-insensitive), the screen shows `splash` full-screen for
+# splash_seconds when the track starts and while paused, and `logo` in a
+# panel_width-pixel panel on the left while playing. Image paths may use ~.
+#
+# For a franchise there can be two full-screen pictures, each for
+# splash_seconds: `intro` is shown before `splash`; or, with `series_card`,
+# the name of the show or film is lettered and shown after `splash`, then used
+# in the left panel. `transition` animates the change from the
+# first picture to the second (see screens/transitions.py). `titles` lists names, separated by commas, that belong to
+# the franchise without `match` being in the title.
+EGG_DEFAULTS = {
+    "match": "",
+    "titles": "",
+    "intro": "",
+    "series_card": False,
+    "transition": "",
+    "logo": "",
+    "splash": "",
+    "splash_seconds": 6.0,
+    "panel_width": 53,
+}
+
+# Settings that are lists of tables, and the defaults for each entry.
+LIST_ITEMS = {"nowplaying.eggs": EGG_DEFAULTS}
+
+# Tables whose keys are names the user chooses, and the defaults for each.
+NAMED_TABLES = {"displays": DISPLAY_DEFAULTS, "modules": MODULE_DEFAULTS}
+
+COMMENTS = {
+    "screen": "auto | clock | nowplaying  (auto: now playing while a player is active, else clock)",
+    "clear_on_exit": "blank the displays when super13 stops",
+    "type": "g13 | file",
+    "device": "empty finds the G13; for a file display, the PNG to write",
+    "player": 'MPRIS player name such as "vlc"; empty means whichever is playing',
+    "show_paused": "in auto mode, keep showing a paused player instead of the clock",
+    "match": "text to look for in the title or file name (case-insensitive)",
+    "titles": "more names to look for, separated by commas",
+    "intro": "full-screen image shown before the splash, e.g. the franchise's",
+    "series_card": "after the splash, letter the show's name and use it in the left panel",
+    "transition": "between the full-screen pictures: scroll | rain, or empty for a straight cut",
+    "logo": "image for the left panel while playing (super13 g13 convert --size logo)",
+    "splash": "full-screen image at the start and while paused (super13 g13 convert --size splash)",
+}
+
+
+def socket_path():
+    run = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return os.path.join(run, "super13.sock")
+
+
+def _same_type(default, value):
+    if isinstance(default, bool) or isinstance(value, bool):
+        return isinstance(default, bool) and isinstance(value, bool)
+    if isinstance(default, float):
+        return isinstance(value, (int, float))
+    return isinstance(value, type(default))
+
+
+def _merge(defaults, data, where, problems):
+    out = copy.deepcopy(defaults)
+    named = NAMED_TABLES.get(where[:-1])
+    if named is not None:
+        defaults = {key: defaults.get(key, named) for key in data}
+    for key, value in data.items():
+        name = f"{where}{key}"
+        if key not in defaults:
+            problems.append(f"unknown setting {name!r} ignored")
+        elif isinstance(defaults[key], dict):
+            if isinstance(value, dict):
+                out[key] = _merge(defaults[key], value, f"{name}.", problems)
+            else:
+                problems.append(f"{name!r} should be a table; ignored")
+        elif isinstance(defaults[key], list):
+            item_defaults = LIST_ITEMS.get(name)
+            if not isinstance(value, list) or item_defaults is None:
+                problems.append(f"{name!r} should be a list of tables; ignored")
+                continue
+            out[key] = []
+            for i, item in enumerate(value):
+                if isinstance(item, dict):
+                    out[key].append(_merge(item_defaults, item, f"{name}[{i}].", problems))
+                else:
+                    problems.append(f"{name}[{i}] should be a table; ignored")
+        elif _same_type(defaults[key], value):
+            out[key] = value
+        else:
+            problems.append(f"{name!r} should be {type(defaults[key]).__name__}, "
+                            f"got {value!r}; using {defaults[key]!r}")
+    return out
+
+
+def merge(defaults, data, problems):
+    """defaults updated from data, a parsed TOML table. Values that are unknown
+    or of the wrong type are ignored and described in problems."""
+    return _merge(defaults, data, "", problems)
+
+
+def load(path=None):
+    """Return (config, problems). A missing file gives the defaults."""
+    path = path or CONFIG_PATH
+    problems = []
+    try:
+        with open(path, "rb") as f:
+            data = tomllib.load(f)
+    except FileNotFoundError:
+        return copy.deepcopy(DEFAULTS), problems
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        return copy.deepcopy(DEFAULTS), [f"can't read {path}: {e}; using defaults"]
+    config = _merge(DEFAULTS, data, "", problems)
+    for name, display in config["displays"].items():
+        display["type"] = display["type"] or name
+    eggs = config["nowplaying"]["eggs"]
+    for i, egg in enumerate(eggs):
+        if not egg["match"].strip():
+            problems.append(f"nowplaying.eggs[{i}] has no 'match'; ignored")
+    config["nowplaying"]["eggs"] = [e for e in eggs if e["match"].strip()]
+    return config, problems
+
+
+def _toml_value(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        return repr(v)
+    return json.dumps(v)  # JSON string escapes are valid TOML basic strings
+
+
+def _dump_table(name, table, lines, commented):
+    """Append one table's plain keys, then its sub-tables."""
+    def plain(items):
+        for key, value in items:
+            if key in COMMENTS and key not in commented:
+                commented.add(key)
+                lines.append(f"# {COMMENTS[key]}")
+            lines.append(f"{key} = {_toml_value(value)}")
+
+    tables = [(k, v) for k, v in table.items() if isinstance(v, dict)]
+    lists = [(k, v) for k, v in table.items() if isinstance(v, list)]
+    values = [(k, v) for k, v in table.items() if not isinstance(v, (dict, list))]
+    if name and values:
+        lines += ["", f"[{name}]"]
+    plain(values)
+    prefix = f"{name}." if name else ""
+    for key, items in lists:
+        for item in items:
+            lines += ["", f"[[{prefix}{key}]]"]
+            plain(item.items())
+    for key, sub in tables:
+        # A display name may need quoting; a JSON string is a valid quoted key.
+        bare = key if re.fullmatch(r"[A-Za-z0-9_-]+", key) else json.dumps(key)
+        _dump_table(prefix + bare, sub, lines, commented)
+
+
+def dumps(config):
+    lines = ["# super13 settings. Saved changes are picked up within a second.", ""]
+    _dump_table("", config, lines, set())
+    return "\n".join(lines) + "\n"
+
+
+def save(config, path=None):
+    """Write config atomically (a reader never sees a half-written file)."""
+    path = path or CONFIG_PATH
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.tmp"
+    with open(tmp, "w") as f:
+        f.write(dumps(config))
+    os.replace(tmp, path)
+
+
+def from_g13(path=None):
+    """(config, problems) with the older g13-display's settings carried over.
+    Raises FileNotFoundError if there are none."""
+    path = path or G13_CONFIG_PATH
+    try:
+        with open(path, "rb") as f:
+            data = tomllib.load(f)
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        if isinstance(e, FileNotFoundError):
+            raise
+        return copy.deepcopy(DEFAULTS), [f"can't read {path}: {e}; using defaults"]
+    if "screen" in data:
+        data["displays"] = {"g13": {"screen": data.pop("screen")}}
+    problems = []
+    return _merge(DEFAULTS, data, "", problems), problems
