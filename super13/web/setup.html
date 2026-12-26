@@ -40,6 +40,10 @@
       <div id="modules"></div>
       <form class="row" id="try"><span>Try a title<small>See which opening a film or show gets</small></span>
         <span class="controls"><input type="text" id="trytitle" maxlength="200" autocomplete="off" spellcheck="false" placeholder="Andor S01E01" aria-label="Title to try"><button class="small">Preview</button></span></form>
+      <div class="row"><span>Back up or move<small>Export saves your modules in one file. Import adds them on another computer</small></span>
+        <span class="controls"><button class="small" id="export">Export</button><button class="small" id="import">Import</button></span></div>
+      <input type="file" id="importfile" accept=".zip,application/zip" aria-label="Modules to import" hidden>
+      <div class="note" id="imported" role="status" hidden></div>
       <p class="note" id="eggfolder"></p>
     </section>
     <section><h2>Connection</h2>

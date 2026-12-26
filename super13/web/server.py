@@ -29,7 +29,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
-from .. import config, qr
+from .. import config, moduleshare, qr
 from ..sources.media import ACTIONS
 from ..workers import log
 from . import eggs, setup
@@ -46,7 +46,7 @@ DISPLAY_PAGES = {"/": ("index.html", HTML), "/app.js": ("app.js", JS), "/effects
                  "/style.css": ("style.css", CSS)}
 SETUP_PAGES = {"/setup": ("setup.html", HTML), "/setup.js": ("setup.js", JS),
                "/setup.css": ("setup.css", CSS)}
-SETUP_DATA = ("/settings", "/qr.svg", "/modules", "/preview", "/preview.json", "/preview.gif")
+SETUP_DATA = ("/settings", "/qr.svg", "/modules", "/modules.zip", "/preview", "/preview.json", "/preview.gif")
 MAX_CONNECTIONS = 40
 MAX_BODY = 4000
 KEEP_ALIVE = 10.0       # seconds between messages when nothing changes
@@ -244,6 +244,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, "image/svg+xml", qr.svg(site.address()).encode(), ART_POLICY)
         if path == "/modules":
             return self._json(200, eggs.view(site.service.config_path))
+        if path == "/modules.zip":
+            try:
+                data, _, _ = moduleshare.pack(choices=config.load(site.service.config_path)[0]["modules"])
+            except (moduleshare.ShareError, OSError) as e:
+                return self._send(404, body=f"{e}\n".encode())
+            return self._send(200, "application/zip", data,
+                              Content_Disposition=f'attachment; filename="{moduleshare.file_name()}"')
         if path == "/preview":
             return self._file(*DISPLAY_PAGES["/"], PREVIEW_POLICY)
         if path in SETUP_PAGES:
@@ -313,6 +320,8 @@ class Handler(BaseHTTPRequestHandler):
             return None
         site, worker = self.server.site, self.server.site.display()
         # The header can't be sent by another website's page without asking.
+        if self.path in ("/modules.zip", "/modules.zip?replace=1") and self.headers.get("X-Super13") == "1":
+            return self._import(site)
         if self.path not in ("/control", "/open", "/settings") or self.headers.get("X-Super13") != "1":
             return self._send(404, body=b"Not found\n")
         try:
@@ -342,6 +351,19 @@ class Handler(BaseHTTPRequestHandler):
         if data.get("action") not in ACTIONS:
             return self._send(400, body=b"Bad request\n")
         return self._send(204 if worker and worker.control(data["action"]) else 409)
+
+    def _import(self, site):
+        if not site.settings_on:
+            return self._json(403, {"error": "The settings page is off."})
+        length = self.headers.get("Content-Length", "")
+        if not length.isdecimal() or not 0 < int(length[:12]) <= moduleshare.MAX_ZIP:
+            return self._json(413, {"error": f"The file should be under {moduleshare.MAX_ZIP >> 20} MB."})
+        data = self.rfile.read(int(length))
+        try:
+            return self._json(200, moduleshare.unpack(data, self.path.endswith("?replace=1"),
+                                                      site.service.config_path))
+        except (moduleshare.ShareError, OSError) as e:
+            return self._json(400, {"error": f"Nothing was added: {e}"})
 
     def _events(self, worker):
         server = self.server

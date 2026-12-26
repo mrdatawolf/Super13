@@ -3,6 +3,7 @@ import io
 import json
 import re
 import os
+import shutil
 import socket
 import tempfile
 import threading
@@ -398,6 +399,32 @@ class SetupTest(WebBase):
         # back to how they come: nothing is left in the config
         self.post({"modules": {"Films": {"splash_seconds": 0}, "Films/Three": {"enabled": True}}})
         self.assertEqual(config.load()[0]["modules"], {})
+
+    def test_modules_to_and_from_a_file(self):
+        self.add_modules()
+        s = self.run_service("first_run = true")
+        r, data = self.ask("GET", "/modules.zip")
+        self.assertEqual(r.getheader("Content-Type"), "application/zip")
+        self.assertIn("attachment", r.getheader("Content-Disposition"))
+        shutil.move(os.path.join(self.dir, "modules", "Films"), os.path.join(self.dir, "moved"))
+        header = {"X-Super13": "1"}
+        self.assertEqual(self.ask("POST", "/modules.zip", data)[0].status, 404)
+        r, body = self.ask("POST", "/modules.zip", data, header)
+        self.assertEqual((r.status, json.loads(body)["added"]), (200, ["Films"]))
+        self.assertEqual(self.get("/modules")[1]["modules"][0]["label"], "Films")
+        with open(os.path.join(self.dir, "modules", "Films", "module.toml"), "a") as f:
+            f.write("\n")
+        for path, key in (("/modules.zip", "kept"), ("/modules.zip?replace=1", "replaced")):
+            with mock.patch.dict(os.environ, XDG_STATE_HOME=os.path.join(self.dir, "state")):
+                self.assertEqual(json.loads(self.ask("POST", path, data, header)[1])[key], ["Films"])
+        r, body = self.ask("POST", "/modules.zip", b"hello", header)
+        self.assertEqual(r.status, 400)
+        self.assertIn("zip", json.loads(body)["error"])
+        self.post({"done": True})
+        config.update(lambda c: c["displays"].update(
+            phone={**config.DISPLAY_DEFAULTS, "type": "web"}))
+        s.check_config()
+        self.assertEqual(self.ask("POST", "/modules.zip", data, header)[0].status, 403)
 
     def test_previews(self):
         self.add_modules()

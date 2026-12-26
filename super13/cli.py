@@ -258,6 +258,16 @@ def cmd_module_preview(args):
     return moduletool.preview(args.title, args.output, args.module)
 
 
+def cmd_module_share(args):
+    from . import moduleshare
+    try:
+        if args.tool == "export":
+            return moduleshare.export_command(args.names, args.output)
+        return moduleshare.import_command(args.file, args.replace)
+    except (moduleshare.ShareError, OSError) as e:
+        sys.exit(f"super13: {e}")
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["g13"]:     # has its own subcommands and help
@@ -312,7 +322,7 @@ def main(argv=None):
                                        "g13-display's settings if there are any")
     p.set_defaults(func=cmd_migrate)
 
-    p = sub.add_parser("module", help="check or preview easter-egg modules")
+    p = sub.add_parser("module", help="check, preview, export or import easter-egg modules")
     tools = p.add_subparsers(dest="tool", required=True)
     p = tools.add_parser("check", help="find mistakes")
     p.add_argument("folder", nargs="?", help="a module's folder (default: all installed ones)")
@@ -324,6 +334,15 @@ def main(argv=None):
                    help="file to write: .png for stills, .gif for an animation "
                         "(default: %(default)s)")
     p.set_defaults(func=cmd_module_preview)
+    p = tools.add_parser("export", help="save your modules in a zip file, as a backup or for another computer")
+    p.add_argument("names", nargs="*", metavar="NAME", help="only these (default: all of them)")
+    p.add_argument("-o", "--output", help="the file to write (default: super13-modules-DATE.zip here)")
+    p.set_defaults(func=cmd_module_share)
+    p = tools.add_parser("import", help="add the modules in a zip file")
+    p.add_argument("file")
+    p.add_argument("--replace", action="store_true",
+                   help="also replace modules that you already have; the old ones are moved aside")
+    p.set_defaults(func=cmd_module_share)
 
     sub.add_parser("g13", help="G13 tools: test patterns, text, images, artwork, backlight")
 

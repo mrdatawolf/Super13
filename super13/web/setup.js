@@ -155,6 +155,46 @@ async function drawModules() {
   $("eggfolder").textContent = (s.modules.length ? "To add more, put their folders in " : "None yet. To add some, put their folders in ") + s.folder;
 }
 
+// ---- modules to and from a file
+
+async function importModules(file, replace) {
+  const box = $("imported");
+  const tell = (lines, bad) => {
+    box.hidden = false;
+    box.classList.toggle("bad", !!bad);
+    box.replaceChildren(...lines.map((l) => make("p", l)));
+  };
+  tell([`Adding ${file.name}…`]);
+  $("import").disabled = true;
+  try {
+    const r = await fetch("/modules.zip" + (replace ? "?replace=1" : ""),
+                          { method: "POST", headers: { "X-Super13": "1" }, body: file });
+    const told = await r.json();
+    if (!r.ok) return tell([told.error], true);
+    const lines = [], list = (names) => names.join(", ");
+    if (told.added.length) lines.push(`Added: ${list(told.added)}`);
+    if (told.replaced.length) lines.push(`Replaced: ${list(told.replaced)}. Your old ones are in ${told.old}`);
+    if (told.same.length) lines.push(`Already here: ${list(told.same)}`);
+    if (told.kept.length) lines.push(`Not changed, as you have different ones with these names: ${list(told.kept)}`);
+    tell([...lines, ...told.problems], told.problems.length);
+    if (told.kept.length) {
+      const again = make("button", "Replace mine with these", { className: "small" });
+      again.onclick = () => importModules(file, true);
+      box.append(again);
+    }
+    await drawModules();
+  } catch { tell(["Couldn’t send the file. Is super13 still running?"], true); }
+  finally { $("import").disabled = false; }
+}
+
+$("export").onclick = () => { location.href = "/modules.zip"; };
+$("import").onclick = () => $("importfile").click();
+$("importfile").onchange = () => {
+  const [file] = $("importfile").files;
+  if (file) importModules(file, false);
+  $("importfile").value = "";       // so that the same file can be picked again
+};
+
 async function openPreview(what) {
   const query = "?" + new URLSearchParams(what);
   try {

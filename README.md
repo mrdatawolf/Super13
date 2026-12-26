@@ -184,6 +184,15 @@ splash_seconds = 4              # also for the shows inside it
 enabled = false
 ```
 
+To back up your modules or move them to another computer:
+
+```sh
+super13 module export                     # writes super13-modules-DATE.zip
+super13 module import super13-modules-DATE.zip
+```
+
+The settings page can do both too.
+
 `[[nowplaying.eggs]]` entries in the config are tried before any module.
 
 See [G13.md](G13.md) for testing the G13's display, preparing artwork for it, and
@@ -274,7 +283,8 @@ pictures have simpler colors, and run at 6 to 15 frames a second.
 | `super13/usb.py` | Connects Android phones over USB with `adb reverse` |
 | `super13/qr.py` | Draws the QR code for the phone's address |
 | `super13/control.py` | The control socket, `$XDG_RUNTIME_DIR/super13.sock` |
-| `super13/moduletool.py` | `super13 module ...` |
+| `super13/moduletool.py` | `super13 module check` and `preview` |
+| `super13/moduleshare.py` | `super13 module export` and `import` |
 | `super13/g13tool.py` | `super13 g13 ...` |
 | `super13/vendor/turing/` | LCD drivers from turing-smart-screen-python, not connected yet |
 

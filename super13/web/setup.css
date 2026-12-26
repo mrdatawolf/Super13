@@ -36,6 +36,7 @@ input[type=checkbox]:checked::after { left: 23px; }
 #message.bad { border-color: #ff7b72; }
 .note { color: var(--dim); font-size: 13.5px; padding: 4px 0 10px; overflow-wrap: anywhere; }
 .note.bad { color: #ff9b94; }
+#imported p { margin: 2px 0; }
 .inside > span { padding-left: 22px; }
 .off > span { opacity: .55; }
 #modules input[type=number] { width: 68px; }

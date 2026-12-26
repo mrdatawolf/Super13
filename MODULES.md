@@ -158,7 +158,22 @@ version as well, with its animation.
 
 ## Sharing
 
-Share the whole folder, for example as a zip file. Before you do:
+`export` puts modules in one zip file, and `import` adds them on another
+computer. The settings page has buttons for both, under "Easter eggs".
+
+```sh
+super13 module export                     # all of yours, as a backup
+super13 module export MyShow -o myshow.zip
+super13 module import myshow.zip
+```
+
+- The file also remembers which modules you turned off, and any times you changed.
+- If you already have a different module with the same name, yours is kept.
+  `--replace` uses the one in the file, and moves yours to `~/.local/state/super13`.
+- Only `module.toml`, the pictures, and a `README` or `LICENSE` go in.
+- A zip that you made by hand works too, if each module is a folder in it.
+
+Before you give a module to someone else:
 
 - run `super13 module check` on it;
 - only include artwork you're allowed to share. Logos and stills from films
