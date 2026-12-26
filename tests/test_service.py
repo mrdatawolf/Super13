@@ -117,6 +117,22 @@ class ServiceTest(unittest.TestCase):
         self.assertIn("good: screen=clock mode=auto type=fake", s.command("status"))
         self.assertIn("stuck: screen=none", s.command("status"))
 
+    def test_release_and_reload(self):
+        s = self.start('[displays.a]\ntype = "fake"\ndevice = "x"\n')
+        first = s.workers["a"]
+        self.assertTrue(wait_for(lambda: first.display.shown))
+        self.assertEqual(s.command("release fake"), "ok")
+        self.assertEqual((s.workers, first.display.closed > 0), ({}, True))
+        s.load()                                # a change to the config doesn't take it back
+        self.assertEqual(s.workers, {})
+        s.command("reload")
+        self.assertIn("a", s.workers)
+        s.command("release fake")
+        s._released = "fake", 0
+        s.check_config()
+        self.assertIn("a", s.workers)
+        self.assertIn("error", s.command("release nothing"))
+
     def test_unplug_and_replug(self):
         broken = threading.Event()
 

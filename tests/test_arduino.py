@@ -9,13 +9,14 @@ import tty
 import unittest
 from unittest import mock
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 from super13 import config
 from super13.displays import arduino
 from super13.screens import COLOR_SCREENS, SCREENS
+from super13.screens.coloreffects import EFFECTS
 from super13.screens.phonecode import PhoneCodeScreen
-from super13.screens.transitions import KUNAI_TIME, THROW
+from super13.screens.transitions import KUNAI_TIME, THROW, TRANSITIONS
 
 SIZE = arduino.ArduinoDisplay.size
 
@@ -150,7 +151,7 @@ class PackTest(unittest.TestCase):
         for box in boxes:
             fixed.paste(new.crop(box), box)
         self.assertEqual(fixed.tobytes(), new.tobytes())
-        self.assertLess(sum(map(arduino._area, boxes)), 41 * 21 + 281 * 9 + 500)
+        self.assertLess(sum((r - l) * (b - t) for l, t, r, b in boxes), 41 * 21 + 281 * 9 + 500)
 
 
 class DisplayTest(unittest.TestCase):
@@ -158,7 +159,7 @@ class DisplayTest(unittest.TestCase):
         uno = FakeUno(**kinds)
         self.addCleanup(uno.stop)
         # A pretend port has no reset line.
-        patch = mock.patch.object(arduino.Link, "_restart")
+        patch = mock.patch.object(arduino, "restart")
         patch.start()
         self.addCleanup(patch.stop)
         display = arduino.ArduinoDisplay({"device": uno.path})
@@ -192,7 +193,7 @@ class DisplayTest(unittest.TestCase):
             display.show(picture())
 
     def test_another_program_is_left_alone_for_a_while(self):
-        for hello, why in ((b"hello\n", "isn't running"), (b"S13 9 480 320 1024\n", "version 9"),
+        for hello, why in ((b"hello\n", "arduino upload"), (b"S13 9 480 320 1024\n", "version 9"),
                            (b"S13 1 320 240 1024\n", "320x240")):
             with self.subTest(why), mock.patch.object(arduino, "HELLO_TIME", 0.5):
                 _, display = self.uno(hello=hello)
@@ -275,8 +276,8 @@ class ColorScreensTest(unittest.TestCase):
         self.play("Film")
         hit, change = 24 + KUNAI_TIME * THROW[1], 24 + KUNAI_TIME
         for now, shown, words in ((20, red, False), (hit - 0.05, red, False), (hit + 0.05, red, True),
-                                  (change - 0.05, red, True), (change + 0.05, blue, False),
-                                  (change + 5.9, blue, False), (change + 6.1, green, False)):
+                                  (24 + KUNAI_TIME * 0.4, red, True), (change + 0.05, blue, False),
+                                  (change + 5.9, blue, False), (change + 7.7, green, False)):
             img = screen.render(now)
             with self.subTest(now):
                 self.assertTrue(self.has(img, shown))
@@ -284,6 +285,41 @@ class ColorScreensTest(unittest.TestCase):
         screen.render(20)
         self.play("Film", "Paused")
         self.assertTrue(self.has(screen.render(60), blue))
+
+    def test_effects_start_and_end_with_the_pictures(self):
+        self.assertEqual(set(EFFECTS), set(TRANSITIONS))
+        old, new = Image.new("RGB", SIZE), Image.new("RGB", SIZE)
+        ImageDraw.Draw(old).rectangle((60, 90, 400, 200), fill="yellow")
+        ImageDraw.Draw(new).ellipse((150, 40, 350, 280), fill="red")
+        for name, effect in EFFECTS.items():
+            with self.subTest(name):
+                self.assertEqual(effect(old, new, 0).tobytes(), old.tobytes())
+                self.assertEqual(effect(old, new, 1).tobytes(), new.tobytes())
+                for t in (0.02, 0.3, 0.5, 0.7, 0.99):
+                    img = effect(old, new, t)
+                    self.assertEqual((img.size, img.mode), (SIZE, "RGB"))
+                    self.assertEqual(img.tobytes(), effect(old, new, t).tobytes())
+
+    def test_lightning_lights_the_whole_screen_once(self):
+        black, lit = Image.new("RGB", SIZE), []
+        for i in range(241):
+            img = EFFECTS["lightning"](black, black, i / 240)
+            lit.append(img.convert("L").resize((1, 1), Image.BOX).getpixel((0, 0)) > 90)
+        self.assertEqual(sum(b and not a for a, b in zip(lit, lit[1:])), 1)
+
+    def test_slide_ends_in_the_logos_place(self):
+        self.settings["nowplaying"]["eggs"] = [{
+            **config.EGG_DEFAULTS, "match": "film", "splash": self.art("a", (0, 0, 255)),
+            "logo": self.art("b", (0, 0, 255)), "splash_seconds": 6.0}]
+        screen = self.screen("nowplaying")
+        self.play("Film")
+        screen.render(20)
+        self.assertEqual(screen.render(26.01).getpixel((240, 160)), (0, 0, 255))
+        self.assertEqual(screen.next_update(26.01), 0)
+        nearly, after = screen.render(27.599), screen.render(27.61)
+        self.assertGreater(screen.next_update(27.61), 0)
+        differs = ImageChops.difference(nearly, after).convert("L").point(lambda v: 255 if v else 0)
+        self.assertLess(differs.histogram()[255], 1500)
 
     def test_wakes_for_the_next_card(self):
         self.settings["nowplaying"]["eggs"] = [{

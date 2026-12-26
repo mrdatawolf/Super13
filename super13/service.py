@@ -14,6 +14,7 @@ from .workers import WORKERS, log
 
 CONFIG_CHECK = 1.0      # seconds between config file checks
 PHONE_CODE_TIME = 60.0  # seconds to show the phone page's QR code
+RELEASE_TIME = 90.0     # seconds to leave a device alone when asked to
 STOP_TIMEOUT = 3.0      # seconds to let the displays finish when stopping
 
 
@@ -23,6 +24,7 @@ class Service:
         self.workers = {}
         self.retired = []           # workers told to stop by a config change
         self._stamp = None
+        self._released = None       # (display type, until when): see release()
         self.site = Site(self)
         self.usb = Usb(self.site)
         self.load()
@@ -39,12 +41,16 @@ class Service:
         return mtime, modules.stamp()
 
     def check_config(self):
-        if self._read_stamp() != self._stamp:
+        done = self._released and time.monotonic() > self._released[1]
+        if done:
+            self._released = None
+        if done or self._read_stamp() != self._stamp:
             self.load()
         self.site.check()       # tries again if the port was taken
 
     def load(self):
         self._stamp = self._read_stamp()
+        released = self._released and time.monotonic() < self._released[1] and self._released[0]
         settings, problems = config.load(self.config_path)
         wanted = {}
         for name, d in settings["displays"].items():
@@ -68,7 +74,7 @@ class Service:
                 if d["enabled"] and any(w["type"] == "web" for w in wanted.values()):
                     problems.append(f"displays.{name}: there can only be one web display; ignored")
                     continue
-            if d["enabled"]:
+            if d["enabled"] and d["type"] != released:
                 wanted[name] = d
         for p in problems:
             log(f"config: {p}")
@@ -97,6 +103,12 @@ class Service:
         self.usb.apply(settings)
         log(f"config loaded from {self.config_path} "
             f"(displays: {', '.join(self.workers) or 'none'}; easter eggs from modules: {len(entries)})")
+
+    def release(self, kind):
+        """Let go of displays of this type for a while, so that something else
+        can use the device. A reload ends it."""
+        self._released = kind, time.monotonic() + RELEASE_TIME
+        self.load()
 
     def show_phone_code(self):
         """Put the phone page's QR code on every display, and on devices that
@@ -136,7 +148,11 @@ class Service:
             return "\n".join(["ok", *(f"{w.label}: mode={w.mode}" for w in chosen)])
         if cmd == "phonecode" and not rest:
             return "ok" if self.show_phone_code() else "error nowhere to show it"
+        if cmd == "release" and len(rest) == 1 and rest[0] in WORKERS:
+            self.release(rest[0])
+            return "ok"
         if cmd == "reload" and not rest:
+            self._released = None
             self.load()
             return "ok"
         return f"error unknown command {line!r}"

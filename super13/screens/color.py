@@ -12,6 +12,7 @@ from .. import openings, pictures
 from ..sources.media import POLL_TIME
 from ..sources.stats import degrees
 from .base import SANS_BOLD, Screen, clock_text, fit_font, font_path, lettering, load_font
+from .coloreffects import EFFECTS, plain
 from .nowplaying import fmt_time
 from .stats import GB, rate
 from .transitions import SHOUT_AT, TRANSITIONS
@@ -119,7 +120,10 @@ class ColorNowPlaying(ColorScreen):
         self._cards = []            # (until, picture)
         self._shouting = None       # (from, picture): the first card with words on it
         self._event = None          # when a card or the words next change
+        self._moving = False
+        self._change = None         # (effect, seconds) between cards
         self._title = None          # (what for, picture)
+        self._logo_at = None
 
     def _poll(self, now):
         self.state, self._polled_at = self.sources.media.get(now)
@@ -131,6 +135,8 @@ class ColorNowPlaying(ColorScreen):
                              or (self.show_paused and st["status"] == "Paused"))
 
     def next_update(self, now):
+        if self._moving:
+            return 0.0      # as fast as the display allows
         wait = min(POLL_TIME, super().next_update(now))
         return wait if self._event is None else min(wait, max(0.0, self._event - now))
 
@@ -207,9 +213,8 @@ class ColorNowPlaying(ColorScreen):
         shown = [p for p in shown if p]
         if name:
             shown.append(self._letters(name, (self.width - 40, self.height - 60)))
-        # The moving parts of a transition are left out, but not the time they
-        # take, so that all displays change together.
         length = TRANSITIONS.get(egg["transition"], (None, 0.0))[1]
+        self._change = EFFECTS.get(egg["transition"]), length
         ends = openings.timeline(len(shown), max(0.0, egg["splash_seconds"]), length)
         self._cards = [(now + end, self._full(p)) for end, p in zip(ends, shown)]
         if words and len(shown) > 1:
@@ -223,7 +228,7 @@ class ColorNowPlaying(ColorScreen):
 
     def render(self, now):
         self._poll(now)
-        self._event = None
+        self._event, self._moving = None, False
         st = self.state
         if st is None:
             self._track = self._playing_id = self._egg = None
@@ -246,10 +251,36 @@ class ColorNowPlaying(ColorScreen):
                 self._event = until
                 if i == 0 and self._shouting:
                     if now >= self._shouting[0]:
-                        return self._shouting[1]
-                    self._event = self._shouting[0]
+                        card = self._shouting[1]
+                    else:
+                        self._event = self._shouting[0]
+                effect, length = self._change
+                if effect and length and i + 1 < len(self._cards):
+                    t = 1 - (until - now) / length
+                    if t >= 0:
+                        self._moving = True
+                        return effect(card, self._cards[i + 1][1], t)
+                    self._event = min(self._event, until - length)
                 return card
-        return self._playing(now)
+        img = self._playing(now)
+        if self._cards and st["status"] == "Playing" and self._logo_at:
+            t = (now - self._cards[-1][0]) / openings.SLIDE_TIME
+            if t < 1:
+                self._moving = True
+                return self._slide(img, self._cards[-1][1], t)
+        return img
+
+    def _slide(self, img, card, t):
+        """card on its way to the logo's place, t from 0 to 1, over img."""
+        start, end = card.getbbox(), self._logo_at
+        if not start:
+            return img
+        t = t * t * (3 - 2 * t)     # ease in and out
+        l, tp, r, b = (round(s + (e - s) * t) for s, e in zip(start, end))
+        edge = round(self.width + (PANEL[0] + 20 - self.width) * t)     # what's uncovered so far
+        img.paste("black", (0, 0, max(edge, r), self.height))
+        img.paste(plain(card.crop(start).resize((max(1, r - l), max(1, b - tp)), Image.NEAREST)), (l, tp))
+        return img
 
     def _pause_sign(self, d, x, y, high, color=INK):
         bar = high * 0.3
@@ -271,8 +302,11 @@ class ColorNowPlaying(ColorScreen):
         if egg:
             logo = self._letters(egg["name"], PANEL) if egg["name"] else \
                 self._picture(egg["logo"], PANEL)
+        self._logo_at = None
         if logo:
-            img.paste(logo, (10 + (PANEL[0] - logo.width) // 2, (self.height - logo.height) // 2))
+            x, y = 10 + (PANEL[0] - logo.width) // 2, (self.height - logo.height) // 2
+            img.paste(logo, (x, y))
+            self._logo_at = x, y, x + logo.width, y + logo.height
             left = PANEL[0] + 34
             title = openings.strip_word(
                 title, openings.match_pattern(egg["name"]) if egg["name"] else egg["pattern"])

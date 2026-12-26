@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Patrick Moon
 """The super13 command."""
 import argparse
+import errno
 import os
 import signal
 import sys
@@ -104,7 +105,49 @@ def cmd_phone(args):
     return 0
 
 
+def cmd_arduino_upload(args):
+    from . import uno
+    from .displays import arduino
+    try:
+        program = uno.read_program(args.file or uno.PROGRAM)
+        settings = config.load()[0]["displays"].values()
+        port = args.port or next((d["device"] for d in settings if d["type"] == "arduino" and d["device"]),
+                                 None) or arduino.find()
+        if not port:
+            sys.exit("super13: no Arduino Uno found. If yours is a copy, give its port, such as\n"
+                     "    super13 arduino upload --port /dev/ttyUSB0")
+        if not args.yes:
+            print(f"This replaces the program on the Arduino Uno at {port}.\n"
+                  "The one it has now is saved first.")
+            try:
+                answer = input("Go ahead? [y/N] ")
+            except EOFError:
+                answer = ""
+            if answer.strip().lower() not in ("y", "yes"):
+                print("Nothing was changed.")
+                return 1
+        released = control.request("release arduino") == "ok"
+        try:
+            saved = uno.upload(port, program)
+        finally:
+            if released:
+                control.request("reload")
+    except OSError as e:
+        why = "something else is using it, such as the Arduino IDE" if e.errno == errno.EBUSY else e
+        sys.exit(f"super13: {why}")
+    if saved:
+        print(f"To put the old program back:\n    super13 arduino upload --file {saved}")
+    if not args.file:
+        print("If the screen isn't in use yet, turn it on with: super13 arduino on")
+    return 0
+
+
 def cmd_arduino(args):
+    if args.switch == "upload":
+        return cmd_arduino_upload(args)
+    if args.file or args.port or args.yes:
+        sys.exit("super13: --file, --port and --yes are only for upload")
+
     def switch(settings):
         from .web.setup import _display
         ours = [d for d in settings["displays"].values() if d["type"] == "arduino"]
@@ -131,7 +174,8 @@ def cmd_arduino(args):
             return 0
         if args.switch:
             time.sleep(0.5)
-    print("It's on, but no Uno with the Super13 screen program was found. To see why:\n\n"
+    print("It's on, but no Uno with the Super13 screen program was found. If it's new,\n"
+          "put the program on it with: super13 arduino upload\n\nOtherwise, to see why:\n\n"
           "    journalctl --user -u super13 | grep arduino")
     return 1
 
@@ -246,7 +290,11 @@ def main(argv=None):
     p.set_defaults(func=cmd_phone)
 
     p = sub.add_parser("arduino", help="use a color screen on an Arduino Uno, or show how that's going")
-    p.add_argument("switch", nargs="?", choices=["on", "off"])
+    p.add_argument("switch", nargs="?", choices=["on", "off", "upload"],
+                   help="upload: put the screen program on the Uno, saving the one it has")
+    p.add_argument("--port", help="with upload: the Uno's port, if it isn't found by itself")
+    p.add_argument("--file", help="with upload: a .hex or .bin to use instead, such as a saved one")
+    p.add_argument("--yes", action="store_true", help="with upload: don't ask first")
     p.set_defaults(func=cmd_arduino)
 
     p = sub.add_parser("usb", help="use an Android phone over a USB cable, or show how that's going")

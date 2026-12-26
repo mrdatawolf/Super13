@@ -6,7 +6,6 @@ The Uno draws blocks of pixels. This sends the parts of the picture that
 changed, packed as described at the top of super13.ino.
 """
 import array
-import fcntl
 import glob
 import os
 import re
@@ -17,6 +16,7 @@ import time
 
 from PIL import Image, ImageChops
 
+from ..uno import open_port, restart
 from .base import Display
 
 # The Uno's own USB chip. Copies often have one that's also used by many other
@@ -29,7 +29,8 @@ SILENCE = 3.0           # seconds without an answer before giving up
 ASK_AGAIN = 60.0        # seconds before restarting an Uno that has another program
 ACK_BYTES = 64          # how many bytes each "." stands for
 SPARE = 16              # bytes of the Uno's buffer to leave free
-BAND = 16               # rows compared at a time
+CELL = 16               # pictures are compared in squares of this many pixels
+SEND_AT = 4000          # bytes to collect before sending them
 BLOCK_ROWS = 48         # the most rows sent in one block
 
 
@@ -111,22 +112,37 @@ def pack(x, y, w, h, pixels):
 def changes(old, new):
     """Boxes that cover every difference between two pictures of one size."""
     r, g, b = ImageChops.difference(old, new).split()
-    differs = ImageChops.lighter(ImageChops.lighter(r, g), b)
-    boxes = []
-    for top in range(0, new.height, BAND):
-        found = differs.crop((0, top, new.width, min(new.height, top + BAND))).getbbox()
-        if not found:
-            continue
-        box = (found[0], top + found[1], found[2], top + found[3])
-        if boxes:
-            last = boxes[-1]
-            both = (min(last[0], box[0]), last[1], max(last[2], box[2]), box[3])
-            # Join it to the one above, unless that sends much more.
-            if last[3] >= top and both[3] - both[1] <= BLOCK_ROWS \
-                    and _area(both) <= 1.3 * (_area(last) + _area(box)):
-                boxes[-1] = both
+    differs = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v else 0)
+    if not differs.getbbox():
+        return []
+    # One pixel for each cell, which isn't 0 if anything in it differs.
+    small = differs.reduce(CELL)
+    cells, wide = small.tobytes(), small.width
+    done, above = [], {}        # above: boxes that reach the last row, by their left and right
+    for y in range(small.height):
+        row, here, x = cells[y * wide:(y + 1) * wide], {}, 0
+        while x < wide:
+            if not row[x]:
+                x += 1
                 continue
-        boxes.append(box)
+            start = x
+            # A gap of one cell costs less than another block.
+            while x < wide and (row[x] or (x + 1 < wide and row[x + 1])):
+                x += 1
+            top = above.pop((start, x), y)
+            if (y + 1 - top) * CELL > BLOCK_ROWS:
+                done.append((start, top, x, y))
+                top = y
+            here[start, x] = top
+        done += [(a, top, b, y) for (a, b), top in above.items()]
+        above = here
+    done += [(a, top, b, small.height) for (a, b), top in above.items()]
+    boxes = []
+    for box in sorted(done, key=lambda b: (b[1], b[0])):
+        left, top = box[0] * CELL, box[1] * CELL
+        found = differs.crop((left, top, min(new.width, box[2] * CELL),
+                              min(new.height, box[3] * CELL))).getbbox()
+        boxes.append((left + found[0], top + found[1], left + found[2], top + found[3]))
     return boxes
 
 
@@ -138,30 +154,14 @@ class Link:
     """The serial connection to an Uno. Raises OSError for any trouble."""
 
     def __init__(self, path):
-        self.fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        self.fd = open_port(path, termios.B1000000)
         try:
-            fcntl.ioctl(self.fd, termios.TIOCEXCL)      # nothing else may use it meanwhile
-            a = termios.tcgetattr(self.fd)
-            a[0] = a[1] = a[3] = 0
-            a[2] = termios.CS8 | termios.CREAD | termios.CLOCAL | termios.HUPCL
-            a[4] = a[5] = termios.B1000000
-            termios.tcsetattr(self.fd, termios.TCSANOW, a)
-            self._restart()
+            restart(self.fd)
             self.size, self.room = self._hello()
-        except termios.error as e:
-            self.close()
-            raise OSError(*e.args) from None
         except BaseException:
             self.close()
             raise
         self.sent = self.used = 0
-
-    def _restart(self):
-        lines = struct.pack("I", termios.TIOCM_DTR | termios.TIOCM_RTS)
-        fcntl.ioctl(self.fd, termios.TIOCMBIC, lines)
-        time.sleep(0.1)
-        termios.tcflush(self.fd, termios.TCIOFLUSH)
-        fcntl.ioctl(self.fd, termios.TIOCMBIS, lines)
 
     def _hello(self):
         got, until = b"", time.monotonic() + HELLO_TIME
@@ -174,7 +174,7 @@ class Link:
                     raise NotOurs(f"the Uno has version {version} of the screen program, "
                                   f"but this needs {VERSION}")
                 return (width, height), room
-        raise NotOurs("the Uno isn't running the Super13 screen program (arduino/super13)")
+        raise NotOurs("the Uno doesn't have the Super13 screen program; run: super13 arduino upload")
 
     def _read(self, wait):
         if select.select([self.fd], [], [], wait)[0]:
@@ -187,10 +187,11 @@ class Link:
             return data
         return b""
 
-    def send(self, data):
-        """Send one block and wait until it's drawn."""
+    def send(self, blocks):
+        """Send blocks, and wait until they're drawn."""
+        data, left = b"".join(blocks), len(blocks)
         at, heard = 0, time.monotonic()
-        while True:
+        while left:
             free = self.room - SPARE - (self.sent - self.used)
             if at < len(data) and free >= min(ACK_BYTES, len(data) - at):
                 try:
@@ -206,7 +207,7 @@ class Link:
                 if answer == ord("."):
                     self.used += ACK_BYTES
                 elif answer == ord("K"):
-                    return
+                    left -= 1
                 else:
                     raise OSError("some data was damaged on the way to the Uno")
             if time.monotonic() - heard > SILENCE:
@@ -257,10 +258,15 @@ class ArduinoDisplay(Display):
 
     def _draw(self, img, old):
         self._shown = None          # not known until it's all there
+        blocks = []
         for left, top, right, bottom in changes(old, img) if old else [(0, 0, *self.size)]:
             for y in range(top, bottom, BLOCK_ROWS):
                 part = img.crop((left, y, right, min(bottom, y + BLOCK_ROWS)))
-                self.link.send(pack(left, y, *part.size, colors(part)))
+                blocks.append(pack(left, y, *part.size, colors(part)))
+                if sum(map(len, blocks)) > SEND_AT:     # so a large picture starts sooner
+                    self.link.send(blocks)
+                    blocks = []
+        self.link.send(blocks)
         self._shown = img
 
     def clear(self):

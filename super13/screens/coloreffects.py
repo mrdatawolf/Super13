@@ -1,0 +1,400 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Patrick Moon
+"""Animated changes between full-screen pictures on a small color display.
+
+Such a display gets about 58 KB a second, so what counts is how little changes
+from one frame to the next, and how few colors it has. Things that move are
+flat, large and few. Like the ones in transitions.py, each effect is a function
+of old, new and t, from 0 to 1, and frames can be skipped.
+"""
+import functools
+import math
+import random
+
+from PIL import Image, ImageChops, ImageDraw
+
+from . import transitions as timing
+
+NIGHT = (0, 0, 0)
+
+
+def plain(img):
+    """img with few colors and no faint glow, for while it moves."""
+    made = getattr(img, "_plain", None)
+    if made is None:
+        made = img._plain = img.point([0 if v < 96 else 170 if v < 214 else 255 for v in range(256)] * 3)
+    return made
+
+
+def _rows(img):
+    """The first and last rows with anything on them."""
+    box = img.getbbox() or (0, 0, 1, 1)
+    return box[1], box[3]
+
+
+# ----------------------------------------------------------------- scroll
+
+def scroll(old, new, t):
+    """old moves up off the top with new following from below."""
+    img = Image.new("RGB", old.size)
+    old, new = plain(old), plain(new)
+    # Only as far apart as the pictures need, so there's no empty time.
+    (_, bottom), (top, _) = _rows(old), _rows(new)
+    apart = min(img.height, bottom - top + 50)
+    before, after = -round((bottom + 4) * t), round(max(apart, img.height - top) * (1 - t))
+    img.paste(old.crop((0, 0, img.width, bottom)), (0, before))
+    img.paste(new.crop((0, top, *new.size)), (0, top + after))
+    return img
+
+
+# ------------------------------------------------------------------- rain
+
+LANE = 8                # columns washed clean by one drop
+WATER = ((60, 92, 132), (150, 190, 226))
+
+
+def _lanes(width):
+    rng = random.Random(49)
+    return [(x, rng.uniform(0, 0.55), rng.randint(26, 60)) for x in range(0, width, LANE)]
+
+
+def rain(old, new, t):
+    """Falling water washes old away, then a wiper leaves new."""
+    w, h = old.size
+    seconds = t * (timing.RAIN_TIME + timing.WIPE_TIME)
+    washed = seconds / timing.RAIN_TIME
+    img = old.copy() if washed < 1 else Image.new("RGB", old.size)
+    d = ImageDraw.Draw(img)
+    if washed < 1:
+        colors = plain(old)
+        top, bottom = _rows(old)
+        for x, start, long in _lanes(w):
+            fallen = (washed - start) / 0.45
+            if fallen <= 0:
+                continue
+            head = round(fallen * (h + long))
+            d.rectangle((x, 0, x + LANE - 1, head), fill=NIGHT)
+            # It takes some of the color with it.
+            at = min(bottom - 1, max(top, head))
+            strip = colors.crop((x, top, x + LANE, max(top + 1, at))).resize((1, 1), Image.BOX)
+            dye = tuple(min(255, 2 * v) for v in strip.getpixel((0, 0))) if head > top else NIGHT
+            d.line((x + 3, head - long, x + 3, head), fill=dye if max(dye) > 40 else WATER[0], width=4)
+            d.line((x + 3, head - 9, x + 3, head), fill=WATER[1], width=4)
+    rng = random.Random(13)
+    for _ in range(16):         # loose drops
+        x, long, speed, wait = rng.randrange(w), rng.randint(14, 30), rng.uniform(330, 480), rng.uniform(0, 1.2)
+        if seconds > wait:
+            y = (seconds - wait) * speed % (h + long)
+            d.line((x, y - long, x, y), fill=WATER[rng.random() < 0.3], width=2)
+    if washed >= 1:
+        # The wiper leans, and turns a little on its way across.
+        age = (seconds - timing.RAIN_TIME) / timing.WIPE_TIME
+        foot, tip = -60 + (w + 130) * age, -110 + (w + 180) * age
+        clear = Image.new("1", (w, h))
+        ImageDraw.Draw(clear).polygon([(-200, 0), (tip, 0), (foot, h), (-200, h)], fill=1)
+        img.paste(new, (0, 0), clear)
+        d.line((tip, 0, foot, h), fill=(38, 44, 52), width=13)
+        d.line((tip - 3, 0, foot - 3, h), fill=(120, 132, 146), width=3)
+    return img
+
+
+# -------------------------------------------------------------- lightning
+
+def _draw_bolt(d, points, width, power=1.0):
+    if len(points) < 2:
+        return
+    for color, wide in (((24, 40, 110), width * 4), ((96, 140, 255), width * 2), ((255, 255, 255), width)):
+        d.line(points, fill=tuple(round(v * power) for v in color), width=wide, joint="curve")
+
+
+def lightning(old, new, t):
+    """Bolts strike old, then a large one from the side leaves new in a flash."""
+    w, h = old.size
+    seconds, (leaves, lands) = t * timing.STORM_TIME, timing.CROSSING
+    rng = random.Random(21)
+    side = timing._bolt(rng, (0, h * 0.25), (w - 1, h * 0.7), 26, h * 0.16)
+    if seconds >= lands:
+        since = seconds - lands
+        if since < 0.12:        # the only time the whole screen lights up
+            return Image.new("RGB", (w, h), (200, 218, 255))
+        img = new.copy()
+        if since < 0.3:
+            _draw_bolt(ImageDraw.Draw(img), side, 3)
+        return img
+    img = old.copy()
+    d = ImageDraw.Draw(img)
+    for at, along in timing.STRIKES:
+        x, y = w * along, h * rng.uniform(0.45, 0.6)
+        points = timing._bolt(rng, (x + rng.uniform(-0.12, 0.12) * w, 0), (x, y), 22, 20)
+        limbs = []
+        for part in (0.35, 0.65):
+            fork = points[round(part * (len(points) - 1))]
+            end = fork[0] + rng.choice((-1, 1)) * h * rng.uniform(0.14, 0.24), fork[1] + h * 0.17
+            limbs.append(timing._bolt(rng, fork, end, 16, 9))
+        sparks = [(rng.uniform(-260, 260), rng.uniform(-260, 20)) for _ in range(9)]
+        age = seconds - at
+        if not 0 <= age < 0.42:
+            continue
+        if age < 0.3:
+            power = 1.0 if age < 0.18 else 0.5
+            for limb in limbs:
+                _draw_bolt(d, limb, 1, power)
+            _draw_bolt(d, points, 3, power)
+        for dx, dy in sparks if age > 0.05 else ():
+            sx, sy = x + dx * age, y + dy * age + 700 * age * age
+            d.rectangle((sx - 2, sy - 2, sx + 2, sy + 2), fill=(255, 214, 120))
+    if seconds >= leaves:
+        grown = (seconds - leaves) / (lands - leaves)
+        _draw_bolt(d, side[:max(2, round(len(side) * grown))], 4)
+    return img
+
+
+# --------------------------------------------------------------- blossoms
+
+PETAL, DEEP, HEART = (255, 188, 212), (236, 120, 164), (196, 48, 100)
+CELLS = 12              # size of the squares that one picture gives way to the other in
+STEPS = 12              # how many ways round a flower is drawn
+
+
+@functools.lru_cache(maxsize=128)
+def _flower(petals, size, turn, thin):
+    """(picture, mask) of a blossom or a loose petal. turn is in steps, thin
+    its height in quarters for one seen partly edge on."""
+    big = 4 * size
+    img, mask = Image.new("RGB", (big, big), DEEP), Image.new("L", (big, big))
+    d, m = ImageDraw.Draw(img), ImageDraw.Draw(mask)
+    for i in range(petals):
+        way = math.tau * (turn / STEPS / petals + i / petals) if petals > 1 else math.tau * turn / STEPS
+        reach, middle = (0.27, 0.23) if petals > 1 else (0, 0.44)
+        x, y = big / 2 + math.cos(way) * reach * big, big / 2 + math.sin(way) * reach * big
+
+        def shape(scale):
+            points = []
+            for a in range(0, 360, 20):
+                r = middle * big * scale * (0.75 if a == 0 else 1)      # the notch at the tip
+                u, v = math.cos(math.radians(a)) * r, math.sin(math.radians(a)) * r * 0.74
+                points.append((x + u * math.cos(way) - v * math.sin(way),
+                               y + u * math.sin(way) + v * math.cos(way)))
+            return points
+        m.polygon(shape(1), fill=255)
+        d.polygon(shape(0.86), fill=PETAL)
+    if petals > 1:
+        r = big * 0.085
+        d.ellipse((big / 2 - r, big / 2 - r, big / 2 + r, big / 2 + r), fill=HEART)
+    high = max(3, size * thin // 4)
+    mask = mask.resize((size, high), Image.BOX).point(lambda v: 255 if v > 127 else 0)
+    # Few colors: no blending where they meet.
+    return img.resize((size, high), Image.NEAREST), mask
+
+
+@functools.lru_cache(maxsize=2)
+def _breeze(columns, rows):
+    """How far along the breeze reaches each square."""
+    rng = random.Random(8)
+    return [x + y * 0.25 + rng.uniform(0, 9) for y in range(rows) for x in range(columns)]
+
+
+def _reached(size, start, end, t):
+    """A mask of what the breeze has passed."""
+    columns, rows = -(-size[0] // CELLS), -(-size[1] // CELLS)
+    squares = _breeze(columns, rows)
+    far = (t - start) / (end - start) * (max(squares) + 0.01)
+    mask = Image.new("L", (columns, rows))
+    mask.putdata([255 if v <= far else 0 for v in squares])
+    return mask.resize((columns * CELLS, rows * CELLS), Image.NEAREST).crop((0, 0, *size))
+
+
+def blossoms(old, new, t):
+    """Cherry blossoms drift past on a breeze that takes old and brings new."""
+    w, h = old.size
+    img = old.copy()
+    if t > 0.08:
+        img.paste(NIGHT, (0, 0), _reached(old.size, 0.08, 0.55, t))
+    if t > 0.4:
+        img.paste(new, (0, 0), _reached(old.size, 0.4, 0.92, t))
+    rng = random.Random(31)
+    for i in range(13):
+        petals, size = (5, rng.choice((44, 54, 66))) if i % 2 == 0 else (1, rng.choice((18, 24)))
+        takes = rng.uniform(0.42, 0.55)
+        start, x, drift = rng.uniform(0, 1 - takes), rng.uniform(-0.2, 0.85) * w, rng.uniform(60, 130)
+        phase, turn, spin = rng.uniform(0, 6.3), rng.randrange(STEPS), rng.uniform(-8, 8)
+        age = (t - start) / takes
+        if not 0 < age < 1:
+            continue
+        thin = 4 if petals > 1 else (4, 3, 2, 3)[int(age * 9 + phase) % 4]
+        shape, mask = _flower(petals, size, round(turn + spin * age) % STEPS, thin)
+        img.paste(shape, (round(x + drift * age + 14 * math.sin(age * 9 + phase)),
+                          round(-size + (h + size) * age)), mask)
+    return img
+
+
+# ------------------------------------------------------------------ kunai
+
+# The fighter, as in web/kunai.js: from where the kunai hit, (x, y, thickness)
+# at each joint, for one about 300 high.
+HEAD = (50, -80, 25)
+BODY = ((14, -12, 33), (38, 34, 27), (62, 74, 27))
+ARMS = (((36, -24, 15), (70, 14, 12), (88, 56, 9)), ((24, -18, 17), (50, 28, 13), (82, 62, 10)))
+LEGS = (((66, 80, 23), (128, 106, 17), (190, 88, 12)), ((60, 84, 26), (112, 128, 19), (178, 128, 13)))
+SCALE = 0.86
+DARK, BLUE, DEEP_BLUE, SKIN, STEEL = (28, 36, 50), (30, 116, 208), (18, 74, 142), (204, 146, 106), (150, 170, 192)
+FIRE = ((190, 36, 8), (255, 112, 16), (255, 200, 70))
+
+
+def _limb(d, a, b, color):
+    (ax, ay, ar), (bx, by, br) = a, b
+    way = math.atan2(by - ay, bx - ax) + math.pi / 2
+    u, v = math.cos(way), math.sin(way)
+    d.polygon([(ax + u * ar, ay + v * ar), (bx + u * br, by + v * br),
+               (bx - u * br, by - v * br), (ax - u * ar, ay - v * ar)], fill=color)
+    for x, y, r in (a, b):
+        d.ellipse((x - r, y - r, x + r, y + r), fill=color)
+
+
+def _between(a, b, at):
+    return tuple(p + (q - p) * at for p, q in zip(a, b))
+
+
+@functools.lru_cache(maxsize=1)
+def _fighter():
+    """(picture, mask, where the kunai is in it)."""
+    zoom, left, up = 2, 40, 125
+    img = Image.new("RGB", (260 * zoom, 290 * zoom), NIGHT)
+
+    def at(*joints):
+        return [tuple(v * zoom for v in (x + left, y + up, r)) for x, y, r in joints]
+    d = ImageDraw.Draw(img)
+
+    def hand(a, b, color):
+        way = math.atan2(b[1] - a[1], b[0] - a[0])
+        far = b[0] + math.cos(way) * b[2] * 1.7, b[1] + math.sin(way) * b[2] * 1.7, b[2] * 0.72
+        _limb(d, b, far, color)
+
+    def arm(joints, skin, sleeve, edge):
+        a, b, c = at(*joints)
+        if edge:
+            wider = [(x, y, r + 4 * zoom) for x, y, r in (a, b, c)]
+            _limb(d, wider[0], wider[1], NIGHT)
+            _limb(d, wider[1], wider[2], NIGHT)
+        _limb(d, a, b, skin)
+        _limb(d, b, c, sleeve)
+        _limb(d, _between(b, c, 0.4), _between(b, c, 0.55), STEEL)
+        hand(b, c, DARK)
+
+    def leg(joints, guard):
+        a, b, c = at(*joints)
+        _limb(d, a, b, DARK)
+        _limb(d, b, c, DARK)
+        hand(b, c, DARK)
+        _limb(d, _between(b, c, 0.22), _between(b, c, 0.86), guard)
+
+    def polygon(points, color):
+        d.polygon([((x + left) * zoom, (y + up) * zoom) for x, y in points], fill=color)
+    arm(ARMS[0], (160, 108, 76), DEEP_BLUE, False)
+    leg(LEGS[0], DEEP_BLUE)
+    leg(LEGS[1], BLUE)
+    body = at(*BODY)
+    _limb(d, body[0], body[1], DARK)
+    _limb(d, body[1], body[2], DARK)
+    _limb(d, body[0], at((42, -66, 13))[0], DARK)
+    polygon([(-10, -36), (12, -45), (36, -42), (44, 2), (74, 56), (52, 84), (18, 40), (-4, 0)], BLUE)
+    _limb(d, *at((32, 74, 5), (88, 50, 5)), STEEL)
+    arm(ARMS[1], SKIN, BLUE, True)
+    x, y, r = at(HEAD)[0]
+    d.ellipse((x - r, y - r * 1.15, x + r, y + r * 1.15), fill=DARK)
+    polygon([(26, -87), (34, -96), (52, -92), (50, -82), (30, -79)], SKIN)
+    polygon([(29, -88), (37, -90), (37, -85), (30, -84)], (255, 255, 255))
+    polygon([(25, -78), (44, -76), (62, -80), (58, -58), (40, -50), (28, -58)], BLUE)
+    # An outline: cold light in front and firelight behind.
+    shape = img.convert("L").point(lambda v: 255 if v else 0)
+    size = round(img.width / zoom * SCALE), round(img.height / zoom * SCALE)
+    small = img.resize(size, Image.NEAREST)      # adds no colors
+    shape = shape.resize(size, Image.BOX).point(lambda v: 255 if v > 127 else 0)
+    out = Image.new("RGB", size)
+    whole = Image.new("L", size)
+    for dx, dy, color in ((3, 1, FIRE[1]), (2, 2, FIRE[1]), (-2, -1, (150, 205, 255)), (-1, -2, (150, 205, 255))):
+        moved = ImageChops.offset(shape, dx, dy)
+        out.paste(color, (0, 0), moved)
+        whole = ImageChops.lighter(whole, moved)
+    out.paste(small, (0, 0), shape)
+    return out, ImageChops.lighter(whole, shape), (round(left * SCALE), round(up * SCALE))
+
+
+def _chain(d, x, y, slack, t):
+    """A chain from the left edge to x."""
+    def at(far):
+        return y + slack * math.sin(far / 60 - t * 60) * min(1, far / 80)
+    links = max(0, math.ceil(x / 13))
+    d.line([(x - far, at(far)) for far in range(0, math.ceil(x) + 13, 13)] or [(x, y)] * 2, fill=NIGHT, width=13)
+    for i in range(links):
+        far = 13 * i + 6
+        cx, cy = x - far, at(far)
+        if i % 2:
+            d.line((cx - 7, cy, cx + 7, cy), fill=(132, 140, 152), width=3)
+        else:
+            d.ellipse((cx - 8, cy - 5, cx + 8, cy + 5), outline=(208, 214, 224), width=2)
+
+
+def _kunai(d, x, y, hit):
+    """The kunai with its point at x, y, or its blade out of sight."""
+    x += 44 if hit else 0
+    d.ellipse((x - 120, y - 10, x - 100, y + 10), fill=NIGHT, outline=(208, 214, 224), width=4)
+    d.rectangle((x - 100, y - 7, x - 58, y + 7), fill=NIGHT)
+    d.rectangle((x - 100, y - 5, x - 58, y + 5), fill=(150, 44, 26))
+    for i in range(4):
+        d.line((x - 96 + i * 10, y + 5, x - 91 + i * 10, y - 5), fill=(224, 168, 66), width=2)
+    if hit:
+        d.polygon([(x - 62, y), (x - 50, y - 13), (x - 40, y - 13), (x - 40, y + 13), (x - 50, y + 13)],
+                  fill=(186, 196, 208))
+        return
+    blade = [(x - 62, y), (x - 48, y - 17), (x, y), (x - 48, y + 17)]
+    d.polygon(blade, fill=(140, 150, 164))
+    d.polygon(blade[:3], fill=(236, 242, 250))
+    d.line([*blade, blade[0]], fill=NIGHT, width=3)
+
+
+def kunai(old, new, t):
+    """A kunai on a chain flies across old, then drags a fighter back over it,
+    leaving new behind them."""
+    w, h = old.size
+    (throws, hits), (pulls, ends), y = timing.THROW, timing.PULL, h // 2 - 16
+    if t >= ends:
+        return new.copy()
+    if t < pulls:
+        img = old.copy()
+        if t < throws:
+            return img
+        d = ImageDraw.Draw(img)
+        age = (t - throws) / (hits - throws)
+        x = min(w + 34, (w + 34) * age)
+        _chain(d, x - 119, y, 10 if age < 1 else 0, t)
+        _kunai(d, x, y, False)
+        since = (t - hits) * timing.KUNAI_TIME
+        if 0 < since < 0.35:
+            rng = random.Random(5)
+            for _ in range(10):
+                way, speed = rng.uniform(-1.1, 1.1), rng.uniform(150, 420)
+                sx, sy = w - math.cos(way) * speed * since, y + math.sin(way) * speed * since
+                d.rectangle((sx - 2, sy - 2, sx + 3, sy + 2), fill=FIRE[2])
+        return img
+    age = (t - pulls) / (ends - pulls)
+    x = w + 30 - (w + 260) * (0.5 * age + 0.5 * age * age)
+    edge = max(0, min(w, round(x + 80)))
+    img = old.copy()
+    img.paste(new.crop((edge, 0, w, h)), (edge, 0))
+    d = ImageDraw.Draw(img)
+    rng = random.Random(int(t * 40))
+    for row in range(0, h, 20):         # fire along the edge between the pictures
+        reach = rng.randint(16, 46)
+        for color, part in zip(FIRE, (1, 0.62, 0.28)):
+            d.polygon([(edge - 8, row - 3), (edge - 8, row + 23), (edge + reach * part, row + rng.randint(2, 14))],
+                      fill=color)
+    shape, mask, (fx, fy) = _fighter()
+    bob = round(4 * math.sin(age * 12))
+    img.paste(shape, (round(x) - fx, y - fy + bob), mask)
+    _chain(d, x - 78, y + bob, 0, t)
+    _kunai(d, x - 3, y + bob, True)
+    return img
+
+
+EFFECTS = {"scroll": scroll, "rain": rain, "lightning": lightning, "blossoms": blossoms, "kunai": kunai}

@@ -20,7 +20,7 @@ apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 
 echo "Copying files to $share"
-(cd "$src" && find super13 examples -type f ! -name '*.pyc' -print0 | sort -z) |
+(cd "$src" && find super13 examples arduino -type f ! -name '*.pyc' -print0 | sort -z) |
   while IFS= read -r -d '' f; do install -D -m 644 "$src/$f" "$share/$f"; done
 install -D -m 755 "$src/bin/super13" "$share/bin/super13"
 install -m 644 "$src/VERSION.txt" "$src/README.md" "$src/MODULES.md" "$src/G13.md" "$src/LICENSE" "$share/"
