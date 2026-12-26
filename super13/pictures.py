@@ -87,6 +87,19 @@ def _brightness(img):
     alpha = img.getchannel("A")
     r, g, b, _ = Image.alpha_composite(Image.new("RGBA", img.size, (0, 0, 0, 255)), img).split()
     bright = ImageChops.lighter(ImageChops.lighter(r, g), b)
-    if alpha.getextrema()[0] == 0 and bright.getextrema()[1] < 64:
-        return alpha    # dark ink on a clear background: light up its shape
-    return bright
+    return alpha if _is_dark(alpha, bright) else bright     # light up its shape
+
+
+def _is_dark(alpha, bright):
+    return alpha.getextrema()[0] == 0 and bright.getextrema()[1] < 64
+
+
+def is_dark(img):
+    """Whether img is all dark ink on a clear background, so it can't be seen
+    on a black display as it is."""
+    if img.mode in ("1", "L"):
+        return False
+    img = img.convert("RGBA")
+    r, g, b, alpha = Image.alpha_composite(Image.new("RGBA", img.size, (0, 0, 0, 255)),
+                                           img).split()[:3] + (img.getchannel("A"),)
+    return _is_dark(alpha, ImageChops.lighter(ImageChops.lighter(r, g), b))

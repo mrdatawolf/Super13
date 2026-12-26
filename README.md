@@ -4,8 +4,9 @@ Puts a clock, what's playing and (later) PC stats on small displays. It grew
 out of `g13-display`, which did this for the Logitech G13 only.
 Super13 can run several displays at once, each with its own screen.
 
-**Status:** the G13 does everything the original did. Next is a web page
-display for phones, then PC stats, then other USB LCDs.
+**Status:** the G13 does everything the original did. There is
+a first version of a web page display for phones. PC stats come next, then
+other USB LCDs.
 
 ## Install
 
@@ -149,12 +150,39 @@ enabled = false
 See [G13.md](G13.md) for testing the G13's display, preparing artwork for it, and
 what else the kernel offers.
 
+## Phone display
+
+A phone, or anything else with a browser, can show the clock and what's playing
+in color, with previous, play/pause and next buttons and the same easter eggs.
+
+```sh
+super13 phone on      # turn it on and print the address to open
+super13 phone         # print the address again
+super13 phone off
+```
+
+Open the address on a phone that's on the same network as the PC. Tap the page
+for full screen.
+
+- **Who can see it:** anyone on your network with the full address can see
+  what's playing and use the buttons. The last part of the address is a random
+  key, saved in `~/.config/super13/web-key`. The page isn't encrypted (it's
+  plain HTTP), so use it on a network you trust and don't open the port to the
+  internet.
+- **The phone going to sleep:** browsers only let a page keep the screen on over
+  HTTPS or `localhost`, so over Wi-Fi you may need a longer screen timeout.
+- **Port:** 8013. To change it, set `device` under `[displays.phone]` in the
+  config to another port, or to `HOST:PORT`.
+
 ## How it's put together
 
 | Path | Purpose |
 | --- | --- |
-| `super13/service.py` | One worker thread per display, config reloading, control commands |
-| `super13/displays/` | Display types: `g13`, `file` |
+| `super13/service.py` | Starts the displays, config reloading, control commands |
+| `super13/workers.py` | One worker thread per display |
+| `super13/displays/` | Displays the PC draws pictures for: `g13`, `file` |
+| `super13/web/` | The `web` display: a small web server and the page, which draws itself |
+| `super13/openings.py` | Easter-egg matching and timing, shared by every display |
 | `super13/screens/` | What can be shown; layouts are designed for 160x43 so far |
 | `super13/modules.py` | Loads easter-egg modules from `~/.config/super13/modules` (see [MODULES.md](MODULES.md)) |
 | `super13/pictures.py`, `svg.py` | Loading artwork; checking SVGs and drawing them in a limited process |

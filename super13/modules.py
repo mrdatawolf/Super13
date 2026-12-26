@@ -27,7 +27,7 @@ import os
 import tomllib
 
 from . import config, pictures
-from .screens.nowplaying import MAX_NAME, normalize
+from .openings import MAX_NAME, normalize
 from .screens.transitions import TRANSITIONS
 
 FILE = "module.toml"

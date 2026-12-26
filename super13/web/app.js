@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Patrick Moon
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const PLAY = "M7 4.5v15l12.5-7.5z", PAUSE = "M6 5h4v14H6zM14 5h4v14h-4z";
+const NAME_LINES = 3;
+
+let state = null;       // the last message from the computer
+let heard = 0;          // when it came, by performance.now()
+let opening = null;     // {id, start, cards: [elements], ...} while one is known
+let panelKey = "";
+
+const seconds = () => performance.now() / 1000;
+const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+const show = (el, on) => { if (el.hidden === on) el.hidden = !on; };
+
+// ------------------------------------------------------------- artwork
+
+const measure = document.createElement("canvas").getContext("2d");
+
+// The name in up to NAME_LINES lines, as large as fits.
+function layOut(words, width, height) {
+  let best = { size: 0, text: words.join(" ") };
+  const family = getComputedStyle(document.body).fontFamily;
+  measure.font = `900 100px ${family}`;
+  const tryLines = (rest, lines) => {
+    if (!rest.length) {
+      const widest = Math.max(...lines.map((l) => measure.measureText(l).width));
+      const size = Math.min(width / widest * 100, height / lines.length);
+      if (size > best.size) best = { size, text: lines.join("\n") };
+      return;
+    }
+    if (lines.length === NAME_LINES) return;
+    for (let i = rest.length; i > 0; i--)
+      tryLines(rest.slice(i), [...lines, rest.slice(0, i).join(" ")]);
+  };
+  tryLines(words, []);
+  return best;
+}
+
+// An element for a picture or a name.
+function artwork(art) {
+  if (art.text) {
+    const el = document.createElement("div");
+    el.className = "name";
+    return el;
+  }
+  const el = new Image();
+  el.className = "art" + (art.pixels ? " pixels" : "") + (art.dark ? " dark" : "");
+  el.alt = "";
+  el.src = art.src;
+  return el;
+}
+
+function fit(el, art, width, height) {
+  if (art.text) {
+    const { size, text } = layOut(art.text.split(" ").slice(0, 8), width, height);
+    setText(el, text);
+    el.style.fontSize = `${size}px`;
+  } else {
+    const w = Math.min(width, height * art.ratio);
+    el.style.width = `${w}px`;
+    el.style.height = `${w / art.ratio}px`;
+  }
+}
+
+function drawPanel(art) {
+  const panel = $("panel"), key = art ? JSON.stringify(art) : "";
+  if (key !== panelKey) {
+    panelKey = key;
+    panel.replaceChildren(...(art ? [artwork(art)] : []));
+  }
+  if (art) fit(panel.firstChild, art, panel.clientWidth, panel.clientHeight);
+}
+
+// ------------------------------------------------------------- opening
+
+function setOpening(o) {
+  if (opening && o && opening.id === o.id) {
+    Object.assign(opening, { ends: o.ends, length: o.length, slide: o.slide,
+                             transition: o.transition });
+    return;
+  }
+  for (const el of document.querySelectorAll(".card")) el.remove();
+  opening = null;
+  if (!o || o.age > o.ends[o.ends.length - 1] + o.slide) return;
+  const cards = o.cards.map((art) => {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.append(artwork(art));
+    $("opening").append(card);
+    return card;
+  });
+  opening = { ...o, start: heard - o.age, art: o.cards, cards };
+  fitOpening();
+}
+
+function fitOpening() {
+  if (!opening) return;
+  opening.cards.forEach((card, i) => {
+    card.firstChild.style.transform = "";
+    fit(card.firstChild, opening.art[i], innerWidth * 0.9, innerHeight * 0.8);
+  });
+}
+
+// Draw the moment t seconds into the opening. Returns false when it's over.
+// Each frame depends only on t, so a slow phone just draws fewer of them.
+function drawOpening(t) {
+  const { ends, cards, transition, length, slide } = opening;
+  const last = cards.length - 1;
+  if (t >= ends[last] + slide) return false;
+  let now = ends.findIndex((end) => t < end);
+  const sliding = now < 0;
+  if (sliding) now = last;
+  const p = transition && now < last ? 1 - (ends[now] - t) / length : -1;
+  cards.forEach((card, i) => {
+    show(card, i === now || (p >= 0 && i === now + 1));
+    card.style.transform = card.style.clipPath = "";
+  });
+  const canvas = $("rain");
+  show(canvas, p >= 0 && transition === "rain");
+  if (p >= 0 && transition === "scroll") {
+    cards[now].style.transform = `translateY(${-p * 105}%)`;
+    cards[now + 1].style.transform = `translateY(${(1 - p) * 105}%)`;
+  } else if (p >= 0 && transition === "rain") {
+    drawRain(canvas, cards[now], cards[now + 1], p * length, length);
+  }
+
+  const el = cards[last].firstChild, target = $("panel").firstChild;
+  let shade = 1;
+  if (sliding && target) {
+    let q = (t - ends[last]) / slide;
+    q = q * q * (3 - 2 * q);
+    el.style.transform = "";
+    const a = el.getBoundingClientRect(), b = target.getBoundingClientRect();
+    const scale = 1 + (Math.min(b.width / a.width, b.height / a.height) - 1) * q;
+    const x = (b.x + b.width / 2 - a.x - a.width / 2) * q + a.width * (1 - scale) / 2;
+    const y = (b.y + b.height / 2 - a.y - a.height / 2) * q + a.height * (1 - scale) / 2;
+    el.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+    el.style.opacity = Math.min(1, (1 - q) * 5);
+    target.style.opacity = Math.max(0, 1 - (1 - q) * 5);
+    shade = 1 - q;
+  } else {
+    el.style.opacity = "";
+    if (target) target.style.opacity = 0;
+  }
+  $("opening").style.background = `rgba(0, 0, 0, ${shade})`;
+  return true;
+}
+
+// The same numbers every time, so each line keeps its place between frames.
+function randoms(seed) {
+  return () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+// Falling lines wash the old picture away, then a wipe leaves the new one.
+function drawRain(canvas, before, after, t, length) {
+  const w = innerWidth, h = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  const g = canvas.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const washing = length * 0.625, wiping = length - washing;
+  const lane = Math.max(3, w / 160), rain = randoms(49), drops = randoms(13);
+  const line = (x, y, long, width, alpha) => {
+    const fade = g.createLinearGradient(0, y - long, 0, y);
+    fade.addColorStop(0, "rgba(140, 200, 255, 0)");
+    fade.addColorStop(1, `rgba(190, 225, 255, ${alpha})`);
+    g.fillStyle = fade;
+    g.fillRect(x, y - long, width, long);
+  };
+  show(before, t < washing);
+  after.style.clipPath = "inset(0 100% 0 0)";
+  if (t < washing) {
+    for (let x = 0; x < w; x += lane) {
+      const start = rain() * 0.55, long = h * (0.15 + rain() * 0.2);
+      const fallen = (t / washing - start) / 0.45;
+      if (fallen <= 0) continue;
+      const head = fallen * (h + long);
+      g.fillStyle = "#000";
+      g.fillRect(x - 0.5, 0, lane + 1, head);
+      line(x + lane / 3, head, long, Math.max(1, lane / 4), 0.95);
+    }
+  }
+  const edge = (t - washing) / wiping * w;
+  for (let i = 0; i < 70; i++) {
+    const x = drops() * w, long = h * (0.08 + drops() * 0.14);
+    const speed = h * (0.8 + drops() * 0.5), wait = drops() * washing / 2;
+    if (t > wait && x > edge) line(x, ((t - wait) * speed) % (h + long), long, 1.5, 0.6);
+  }
+  if (edge > 0) {
+    after.style.clipPath = `inset(0 ${Math.max(0, 100 - edge / w * 100)}% 0 0)`;
+    g.shadowColor = "#ffb454";
+    g.shadowBlur = 24;
+    g.fillStyle = "#ffe2b8";
+    g.fillRect(edge - 2, -30, 4, h + 60);
+    g.shadowBlur = 0;
+  }
+}
+
+// ------------------------------------------------------------- the rest
+
+function clockText(withSeconds) {
+  const now = new Date(), two = (n) => String(n).padStart(2, "0");
+  let hour = now.getHours(), end = "";
+  if (state.clock.twelve_hour) {
+    end = hour < 12 ? "AM" : "PM";
+    hour = hour % 12 || 12;
+  } else hour = two(hour);
+  return [`${hour}:${two(now.getMinutes())}` + (withSeconds ? `:${two(now.getSeconds())}` : ""), end];
+}
+
+function duration(s) {
+  if (s === null || s === undefined) return "--:--";
+  s = Math.max(0, Math.floor(s));
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = (n) => String(n).padStart(2, "0");
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+}
+
+function drawClock() {
+  const [time, end] = clockText(state.clock.seconds), el = $("time");
+  if (el.dataset.shown !== time + end) {
+    el.dataset.shown = time + end;
+    el.textContent = time;
+    if (end) {
+      const small = document.createElement("small");
+      small.textContent = end;
+      el.append(small);
+    }
+  }
+  setText($("date"), state.clock.date);
+}
+
+function drawPlaying() {
+  const m = state.media;
+  setText($("corner"), clockText(false)[0]);
+  setText($("title"), m ? m.title : state.note || "Nothing playing");
+  show($("bar"), !!m);
+  show($("times"), !!m);
+  show($("controls"), !!m);
+  if (!m) return;
+  let position = m.position;
+  if (position !== null && m.status === "Playing") position += seconds() - heard;
+  if (m.length) position = position === null ? null : Math.min(position, m.length);
+  setText($("elapsed"), `${duration(position)} / ${duration(m.length)}`);
+  setText($("left"), m.length && position !== null ? `-${duration(m.length - position)}` : "");
+  $("fill").style.width = m.length && position !== null ? `${position / m.length * 100}%` : "0";
+  $("playicon").setAttribute("d", m.status === "Playing" ? PAUSE : PLAY);
+}
+
+function frame() {
+  let busy = false;
+  if (state) {
+    const playing = state.screen === "nowplaying";
+    show($("clock"), !playing);
+    show($("playing"), playing);
+    if (playing) drawPlaying(); else drawClock();
+    if (opening && playing && state.media && state.media.status === "Playing") {
+      busy = drawOpening(seconds() - opening.start);
+      if (!busy) setOpening(null);
+    }
+    show($("opening"), busy);
+    const target = $("panel").firstChild;
+    if (!busy && target) target.style.opacity = "";
+  }
+  // Every frame while something moves; otherwise a few times a second.
+  if (busy) requestAnimationFrame(frame);
+  else setTimeout(() => requestAnimationFrame(frame), 200);
+}
+
+function resize() {
+  if (state && state.media) drawPanel(state.media.panel);
+  fitOpening();
+}
+
+function listen() {
+  const events = new EventSource("/events");
+  let late = 0;
+  const lost = () => { show($("offline"), true); };
+  events.onmessage = (e) => {
+    clearTimeout(late);
+    late = setTimeout(() => { lost(); events.close(); listen(); }, 25000);
+    show($("offline"), false);
+    const before = state && state.version;
+    state = JSON.parse(e.data);
+    heard = seconds();
+    if (before && before !== state.version) return location.reload();   // super13 was updated
+    show($("playing"), state.screen === "nowplaying");
+    drawPanel(state.media && state.media.panel);
+    setOpening(state.opening);
+  };
+  events.onerror = () => {
+    lost();
+    if (events.readyState === EventSource.CLOSED) {
+      clearTimeout(late);
+      setTimeout(listen, 3000);
+    }
+  };
+}
+
+// Only pages opened securely, or from the device itself, may keep the screen on.
+async function stayAwake() {
+  try {
+    if (document.visibilityState === "visible") await navigator.wakeLock.request("screen");
+  } catch { /* not allowed here: the phone's own screen timeout applies */ }
+}
+
+document.addEventListener("click", (e) => {
+  const button = e.target.closest("button");
+  if (button) {
+    fetch("/control", { method: "POST", headers: { "X-Super13": "1" },
+                        body: JSON.stringify({ action: button.dataset.action }) }).catch(() => {});
+    return;
+  }
+  stayAwake();
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (document.documentElement.requestFullscreen)
+    document.documentElement.requestFullscreen().catch(() => {});
+});
+document.addEventListener("visibilitychange", stayAwake);
+addEventListener("resize", resize);
+
+// Move everything slightly each minute, so nothing burns in on an OLED screen.
+setInterval(() => {
+  const step = Math.floor(Date.now() / 60000);
+  $("shift").style.transform = `translate(${step % 5 - 2}px, ${Math.floor(step / 5) % 5 - 2}px)`;
+}, 5000);
+
+stayAwake();
+listen();
+frame();

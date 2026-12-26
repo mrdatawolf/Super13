@@ -7,13 +7,12 @@ the corner, play/pause icon with elapsed / total and remaining time, and a
 progress bar.
 """
 import os
-import re
 import sys
-from datetime import datetime
 
 from PIL import Image, ImageDraw
 
-from .. import pictures
+from .. import openings, pictures
+from ..openings import SLIDE_TIME, strip_word
 from ..sources.media import POLL_TIME
 from .base import MONO_BOLD, SANS_BOLD, Screen, clock_text, font_path, lettering, load_font
 from .transitions import TRANSITIONS
@@ -21,8 +20,6 @@ from .transitions import TRANSITIONS
 SCROLL_GAP = 30       # pixels between the end of the title and its repeat
 SCROLL_SPEED = 16     # pixels per second
 SCROLL_PAUSE = 2.0    # seconds to hold the start of the title before scrolling
-TRANSITION_LEAD = 2.0 # a transition starts this long before splash_seconds is up
-SLIDE_TIME = 1.6      # seconds for the last card to shrink into the left panel
 
 
 def fmt_time(sec):
@@ -48,50 +45,6 @@ def load_egg_image(path, box, what, display):
             except pictures.PictureError as e:
                 print(f"nowplaying: {what} {p} {e}", file=sys.stderr, flush=True)
     return None
-
-
-def normalize(text):
-    """Lower case, with every run of punctuation or spaces as one space, padded
-    so whole-word tests are a simple substring check:
-    "Star.Wars_Episode-IV" -> " star wars episode iv "."""
-    return " " + " ".join(re.split(r"[\W_]+", text.lower())).strip() + " "
-
-
-def match_pattern(match):
-    """Regex for match as whole words, allowing any punctuation between them."""
-    words = normalize(match).split()
-    return re.compile(r"(?<![^\W_])" + r"[\W_]+".join(map(re.escape, words)) + r"(?![^\W_])",
-                      re.IGNORECASE)
-
-
-def strip_word(title, pattern):
-    """Remove the matched words from title and tidy what's left: the logo
-    already says it. Returns the original title if nothing useful remains."""
-    rest = pattern.sub(" ", title)
-    rest = re.sub(r"\s+", " ", rest).strip(" -_.:|")
-    return rest or title
-
-
-# Where the name ends and episode numbers or file details begin.
-DETAILS = re.compile(r"\b(s\d{1,2}[ ._-]*e\d{1,3}|season[ ._]\d+|\d{3,4}p|4k|uhd|blu-?ray|web-?dl"
-                     r"|webrip|dvdrip|remux)\b.*", re.IGNORECASE)
-EPISODE = re.compile(r"^episode[ ._]+([ivx]+|\d+)\b[\W_]*(?=\w)", re.IGNORECASE)
-MAX_NAME = 40
-
-
-def series_name(title, pattern):
-    """What's left of title without the franchise, for lettering:
-    "Star Wars: Andor S01E02" -> "Andor". None if there's no usable name."""
-    def tidy(text):
-        return re.sub(r"[\s_]+", " ", text).strip(" -_.:|,")
-
-    name = DETAILS.sub("", pattern.sub(" ", title))
-    name = tidy(re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", name))
-    # A release year isn't part of the name, but the 2049 in Blade Runner is.
-    name = re.sub(r"(?<!\d)(19|20)\d\d$",
-                  lambda m: "" if int(m[0]) <= datetime.now().year + 1 else m[0], name)
-    name = EPISODE.sub("", tidy(name))
-    return name if name and len(name) <= MAX_NAME else None
 
 
 def draw_icon(d, x, y, status):
@@ -126,11 +79,7 @@ class NowPlayingScreen(Screen):
                       f"(choose from: {', '.join(TRANSITIONS)})", file=sys.stderr, flush=True)
             pw = max(8, min(self.width - 60, e["panel_width"]))
             self.eggs.append({
-                "match": normalize(e["match"]),
-                "pattern": match_pattern(e["match"]),
-                "titles": sorted(((normalize(t), t.strip()) for t in e["titles"].split(",")
-                                  if normalize(t).strip()), key=lambda t: -len(t[0])),
-                "series_card": e["series_card"],
+                **openings.prepare(e),
                 "transition": TRANSITIONS.get(e["transition"]),
                 "intro": load_egg_image(e["intro"], (self.width, self.height), "intro", size),
                 "logo": load_egg_image(e["logo"], (pw, self.height), "logo", size),
@@ -186,41 +135,26 @@ class NowPlayingScreen(Screen):
         return 0
 
     def _find_egg(self, st):
-        # First match in config order wins, so list specific shows (Ahsoka)
-        # before the franchise they belong to (Star Wars).
-        text = normalize(f"{st['title']} {st['file']}")
-        for e in self.eggs:
-            listed = next((name for key, name in e["titles"] if key in text), None)
-            if listed or e["match"] in text:
-                return self._with_series(e, st, listed)
-        return None
-
-    def _with_series(self, egg, st, listed):
-        """egg, with the show's name lettered for this track if it asks for it."""
-        if not egg["series_card"]:
-            return egg
-        name = listed or series_name(st["title"], egg["pattern"])
+        egg, name = openings.find(self.eggs, st)
         if not name:
             return egg
-        name = name.upper()
         return {**egg,
                 "card": lettering(name, (self.width - 4, self.height - 4)),
                 "logo": lettering(name, (egg["panel_width"] - 2, self.height - 4)),
-                "pattern": match_pattern(name)}
+                "pattern": openings.match_pattern(name)}
 
     def _start_cards(self, egg, now):
         self._cards = []
-        pictures = [egg[k] for k in ("intro", "splash", "card") if egg and egg.get(k)]
-        for i, picture in enumerate(pictures):
-            now += egg["splash_seconds"]
-            if egg["transition"] and i + 1 < len(pictures):
-                # The change is on this card's time, so the next one still
-                # gets all of its own.
-                now += egg["transition"][1] - min(TRANSITION_LEAD, egg["splash_seconds"])
+        shown = [egg[k] for k in ("intro", "splash", "card") if egg and egg.get(k)]
+        if not shown:
+            return
+        ends = openings.timeline(len(shown), egg["splash_seconds"],
+                                 egg["transition"][1] if egg["transition"] else 0.0)
+        for end, picture in zip(ends, shown):
             full = self.new_image()
             full.paste(picture, ((self.width - picture.width) // 2,
                                  (self.height - picture.height) // 2))
-            self._cards.append((now, full))
+            self._cards.append((now + end, full))
 
     def render(self, now):
         self._poll(now)
@@ -240,9 +174,7 @@ class NowPlayingScreen(Screen):
         if track != self._track:
             self._track, self._title_start = track, now
             self._egg = self._find_egg(st)
-            # Players may correct the title just after opening a file: don't
-            # start the cards again for that.
-            playing_id = (st["file"] or st["title"], self._egg and self._egg["match"])
+            playing_id = openings.playing_id(st, self._egg)
             if playing_id != self._playing_id:
                 self._playing_id = playing_id
                 self._start_cards(self._egg, now)

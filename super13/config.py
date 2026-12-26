@@ -88,8 +88,8 @@ NAMED_TABLES = {"displays": DISPLAY_DEFAULTS, "modules": MODULE_DEFAULTS}
 COMMENTS = {
     "screen": "auto | clock | nowplaying  (auto: now playing while a player is active, else clock)",
     "clear_on_exit": "blank the displays when super13 stops",
-    "type": "g13 | file",
-    "device": "empty finds the G13; for a file display, the PNG to write",
+    "type": "g13 | file | web",
+    "device": "empty finds the G13; for file, the PNG to write; for web, a port or HOST:PORT",
     "player": 'MPRIS player name such as "vlc"; empty means whichever is playing',
     "show_paused": "in auto mode, keep showing a paused player instead of the clock",
     "match": "text to look for in the title or file name (case-insensitive)",

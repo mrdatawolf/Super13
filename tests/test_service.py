@@ -7,7 +7,7 @@ from unittest import mock
 
 from PIL import Image
 
-from super13 import control, modules, service
+from super13 import control, modules, service, workers
 from super13.displays import DISPLAYS, Display
 
 
@@ -66,7 +66,9 @@ class ServiceTest(unittest.TestCase):
         for p in (mock.patch.dict(DISPLAYS, fake=FakeDisplay),
                   mock.patch.object(service, "Sources", FakeSources),
                   mock.patch.object(modules, "folders", lambda: [os.path.join(d.name, "modules")]),
-                  mock.patch.object(service, "DEVICE_RETRY", 0.05),
+                  mock.patch.dict(workers.WORKERS, fake=workers.PictureWorker),
+                  mock.patch.object(workers, "DEVICE_RETRY", 0.05),
+                  mock.patch.object(workers, "log"),
                   mock.patch.object(service, "log")):
             p.start()
             self.addCleanup(p.stop)

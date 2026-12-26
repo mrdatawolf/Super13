@@ -54,6 +54,41 @@ def cmd_screen(args):
     return _send(" ".join(["screen", args.name, *([args.display] if args.display else [])]))
 
 
+def cmd_phone(args):
+    from . import web
+    settings, problems = config.load()
+    for p in problems:
+        print(f"warning: config: {p}", file=sys.stderr)
+    pages = {n: d for n, d in settings["displays"].items() if d["type"] == "web"}
+    if args.switch:
+        if not pages:
+            if "phone" in settings["displays"]:
+                sys.exit("super13: the display called phone isn't a web page; add one by hand")
+            pages = {"phone": {**config.DISPLAY_DEFAULTS, "type": "web"}}
+            settings["displays"].update(pages)
+        for d in pages.values():
+            d["enabled"] = args.switch == "on"
+        config.save(settings)
+        print(f"turned {args.switch} in {config.CONFIG_PATH}")
+    pages = {n: d for n, d in pages.items() if d["enabled"]}
+    if not pages:
+        if not args.switch:
+            print("The phone page is off. Turn it on with: super13 phone on")
+        return 0
+    for name, d in pages.items():
+        try:
+            host, port = web.address(d["device"])
+        except OSError as e:
+            sys.exit(f"super13: {name}: {e}")
+        if host == "0.0.0.0":
+            host = web.own_address() or "localhost"
+        print(f"\nOn a phone on the same network, open:\n\n    http://{host}:{port}/{web.key()}\n")
+    print("Anyone with this address can see what's playing and control the player.")
+    if control.request("status") is None:
+        print("The service isn't running, so the page won't open yet.")
+    return 0
+
+
 def cmd_migrate(args):
     if os.path.exists(config.CONFIG_PATH):
         print(f"{config.CONFIG_PATH} already exists; left as it is")
@@ -106,6 +141,10 @@ def main(argv=None):
     p.add_argument("display", nargs="?", help="only this display (default: all)")
     p.add_argument("--save", action="store_true", help="also save it in the config file")
     p.set_defaults(func=cmd_screen)
+
+    p = sub.add_parser("phone", help="show the address of the phone page, or turn it on or off")
+    p.add_argument("switch", nargs="?", choices=["on", "off"])
+    p.set_defaults(func=cmd_phone)
 
     p = sub.add_parser("migrate", help="copy the older g13-display's settings, if there are "
                                        "no super13 settings yet")

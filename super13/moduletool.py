@@ -9,8 +9,9 @@ from PIL import Image, ImageDraw
 
 from . import config, modules, pictures
 from .displays import g13hid
+from .openings import normalize
 from .screens.base import SANS_BOLD, font_path, load_font
-from .screens.nowplaying import NowPlayingScreen, normalize
+from .screens.nowplaying import NowPlayingScreen
 
 G13 = (g13hid.WIDTH, g13hid.HEIGHT)
 PHONE = (800, 360)          # a phone on its side, at a typical browser size

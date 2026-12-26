@@ -22,6 +22,9 @@ PLAYER_IFACE = "org.mpris.MediaPlayer2.Player"
 
 POLL_TIME = 0.5       # seconds between player queries
 
+# What control() can do, and the player's own names for it.
+ACTIONS = {"playpause": "PlayPause", "previous": "Previous", "next": "Next"}
+
 
 def pretty_filename(name):
     """'Blade_Runner_2049.mkv' -> 'Blade Runner 2049'."""
@@ -90,6 +93,7 @@ class Mpris:
             title = f"{', '.join(artist)} - {title}"
         length = md.get("mpris:length")
         return {
+            "bus_name": player,
             "player": player[len(MPRIS_PREFIX):].split(".")[0],
             "status": status,
             "title": title or "(untitled)",
@@ -97,6 +101,9 @@ class Mpris:
             "position": pos,
             "length": length / 1e6 if length else None,
         }
+
+    def control(self, bus_name, action):
+        self._call(bus_name, MPRIS_PATH, PLAYER_IFACE, ACTIONS[action], None, "()")
 
 
 class MediaSource:
@@ -129,3 +136,16 @@ class MediaSource:
                     print(f"media: D-Bus error: {e.message}", file=sys.stderr, flush=True)
                     self._state = None
             return self._state, self._polled_at
+
+    def control(self, action):
+        """Do one of ACTIONS on the player being shown. Returns whether it worked."""
+        with self._lock:
+            if self._mpris is None or not self._state:
+                return False
+            try:
+                self._mpris.control(self._state["bus_name"], action)
+            except GLib.Error as e:
+                print(f"media: can't {action}: {e.message}", file=sys.stderr, flush=True)
+                return False
+            self._polled_at = float("-inf")     # look again straight away
+            return True

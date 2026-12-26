@@ -7,9 +7,9 @@ from unittest import mock
 from PIL import Image
 
 from super13 import config
+from super13.openings import match_pattern, series_name
 from super13.screens import SCREENS, transitions
 from super13.screens.base import lettering
-from super13.screens.nowplaying import match_pattern, series_name
 
 SIZE = (160, 43)
 
