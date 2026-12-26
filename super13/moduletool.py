@@ -191,7 +191,7 @@ def _on_phone(path):
     return phone
 
 
-def _save_gif(frames, output):
+def _save_gif(frames, output, once=False):
     # Join repeats into one longer frame, which keeps the file small.
     images, durations = [], []
     for _, _, img in frames:
@@ -201,4 +201,5 @@ def _save_gif(frames, output):
             images.append(img)
             durations.append(1000 // FPS)
     big = [i.convert("L").resize((G13[0] * 4, G13[1] * 4), Image.NEAREST) for i in images]
-    big[0].save(output, save_all=True, append_images=big[1:], duration=durations, loop=0)
+    big[0].save(output, "GIF", save_all=True, append_images=big[1:], duration=durations,
+                **({} if once else {"loop": 0}))

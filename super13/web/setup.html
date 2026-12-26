@@ -22,10 +22,20 @@
       <label class="row"><span>Show the date</span><input type="checkbox" data-set="clock.date"></label>
       <label class="row"><span>Date style</span><select data-set="clock.date_format"></select></label>
     </section>
+    <section><h2>PC stats</h2>
+      <label class="row"><span>Temperatures in Fahrenheit</span><input type="checkbox" data-set="stats.fahrenheit"></label>
+    </section>
     <section><h2>Now playing</h2>
       <label class="row"><span>Keep showing a paused player<small>Otherwise the clock comes back when you pause</small></span><input type="checkbox" data-set="nowplaying.show_paused"></label>
       <label class="row"><span>Small clock in the corner</span><input type="checkbox" data-set="nowplaying.show_clock"></label>
       <label class="row"><span>Only follow this player<small>For example vlc. Leave empty for whichever is playing</small></span><input type="text" maxlength="80" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="any" data-set="nowplaying.player"></label>
+    </section>
+    <section id="eggs"><h2>Easter eggs</h2>
+      <p class="note">Films and shows with their own opening. The number is how many seconds each full-screen picture stays up; clear it to go back to the module’s own.</p>
+      <div id="modules"></div>
+      <form class="row" id="try"><span>Try a title<small>See which opening a film or show gets</small></span>
+        <span class="controls"><input type="text" id="trytitle" maxlength="200" autocomplete="off" spellcheck="false" placeholder="Andor S01E01" aria-label="Title to try"><button class="small">Preview</button></span></form>
+      <p class="note" id="eggfolder"></p>
     </section>
     <section><h2>Connection</h2>
       <label class="row"><span>Port<small>Used by this page and the phone page. Phones need the new address after a change</small></span><input type="number" min="1024" max="65535" data-set="port"></label>
@@ -33,5 +43,20 @@
     <footer><button id="done"></button><p id="about"></p></footer>
   </div>
 </main>
+<dialog id="qr" aria-labelledby="qrname">
+  <h2 id="qrname">Open on a phone</h2>
+  <p class="note">Scan this with the phone’s camera. The phone needs to be on the same network as the computer.</p>
+  <img id="qrcode" alt="QR code of the address below">
+  <p id="qraddress"></p>
+  <div class="controls"><button id="qrclose">Close</button></div>
+</dialog>
+<dialog id="preview" aria-labelledby="previewname">
+  <h2 id="previewname"></h2>
+  <p class="note" id="previewtitle"></p>
+  <div id="countdown"><p><span id="step"></span><span id="remaining"></span></p><div id="steps"></div></div>
+  <h3>Phone</h3><iframe id="onphone" title="The opening on a phone"></iframe>
+  <h3>G13</h3><div id="ong13"></div>
+  <div class="controls"><button id="replay">Play again</button><button id="close" class="plain">Close</button></div>
+</dialog>
 </body>
 </html>

@@ -15,6 +15,10 @@
     <div id="time"></div>
     <div id="date"></div>
   </section>
+  <section id="stats" hidden>
+    <header><span id="statstime"></span><span id="statsdate"></span></header>
+    <div id="tiles"></div>
+  </section>
   <section id="playing" hidden>
     <div id="panel"></div>
     <div id="info">
@@ -31,6 +35,10 @@
   </section>
 </main>
 <div id="opening" hidden><canvas id="rain"></canvas></div>
-<div id="offline" hidden>Looking for the computer…</div>
+<div id="code" hidden><img id="codeimage" alt="QR code of the address"><div><h2>Add another device</h2>
+  <p>Scan this with its camera, or open</p><p><b id="codeaddress"></b></p></div></div>
+<div id="offline" hidden><div><h2>Can’t reach the computer</h2>
+  <p>Still trying <b id="tried"></b></p>
+  <p>If the computer is on, the address may have changed. It’s on Super13’s settings page, or run “super13 phone” there.</p></div></div>
 </body>
 </html>

@@ -6,7 +6,8 @@ import threading
 import time
 
 from .displays import DISPLAYS
-from .screens import AUTO_ORDER, SCREENS
+from .screens import AUTO_ORDER, IDLE, SCREENS, idle_screen
+from .screens.phonecode import PhoneCodeScreen
 
 MIN_FRAME = 0.04        # never redraw faster than this (25 fps)
 DEVICE_RETRY = 2.0      # seconds between attempts to open a display
@@ -63,6 +64,13 @@ class Worker(threading.Thread):
                 f"type={self.type} device={where}")
 
     # ---------------------------------------------- the worker thread
+
+    def _showing(self, screen):
+        if screen != self.shown:
+            # Taking turns isn't news.
+            if not {screen, self.shown} <= set(IDLE["both"]) or self.options["idle"] != "both":
+                log(f"{self.label}: showing {screen}")
+            self.shown = screen
 
     def run(self):
         while True:
@@ -134,9 +142,19 @@ class PictureWorker(Worker):
         self.display = DISPLAYS[self.type](self.options)
         self._screens = {}
         self._last = None           # the picture now on the display
+        self._phone_code = None     # (screen, a function that says when it's done)
 
     def _where(self):
         return self.display.where()
+
+    def show_phone_code(self, host, port, done):
+        """Show the phone page's QR code until done() is true."""
+        self._phone_code = PhoneCodeScreen(host, port, self.display.size), done
+        self._wake.set()
+
+    def choose(self, screen):
+        self._phone_code = None
+        super().choose(screen)
 
     def _step(self, now):
         """Draw if needed. Returns seconds until the next draw is due."""
@@ -146,9 +164,7 @@ class PictureWorker(Worker):
             self._last = self._last_error = None
             log(f"{self.label}: writing to {self.display.where()}")
         screen = self._pick(now)
-        if screen.name != self.shown:
-            log(f"{self.label}: showing {screen.name}")
-            self.shown = screen.name
+        self._showing(screen.name)
         img = screen.render(now)
         raw = (img.mode, img.tobytes())
         if raw != self._last:
@@ -164,13 +180,18 @@ class PictureWorker(Worker):
             s.close()
 
     def _pick(self, now):
+        code = self._phone_code
+        if code:
+            if not code[1]():
+                return code[0]
+            self._phone_code = None
         mode = self.mode
         if mode != "auto":
             return self._screens[mode]
-        for name in AUTO_ORDER[:-1]:
+        for name in AUTO_ORDER:
             if self._screens[name].wants_focus(now):
                 return self._screens[name]
-        return self._screens[AUTO_ORDER[-1]]
+        return self._screens[idle_screen(self.options, now)]
 
     def _finish(self):
         if self.is_open and self._clear_on_exit:

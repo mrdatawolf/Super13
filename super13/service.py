@@ -6,12 +6,13 @@ import selectors
 import time
 
 from . import __version__, config, control, modules, web  # noqa: F401 (web adds a worker)
-from .screens import SCREENS
+from .screens import IDLE, SCREENS
 from .sources import Sources
-from .web.server import Site
+from .web.server import Site, own_address
 from .workers import WORKERS, log
 
 CONFIG_CHECK = 1.0      # seconds between config file checks
+PHONE_CODE_TIME = 60.0  # seconds to show the phone page's QR code
 STOP_TIMEOUT = 3.0      # seconds to let the displays finish when stopping
 
 
@@ -53,6 +54,10 @@ class Service:
                 problems.append(f"displays.{name}: unknown screen {d['screen']!r}; using auto "
                                 f"(choose from: auto, {', '.join(SCREENS)})")
                 d["screen"] = "auto"
+            if d["idle"] not in IDLE:
+                problems.append(f"displays.{name}: unknown idle {d['idle']!r}; using clock "
+                                f"(choose from: {', '.join(IDLE)})")
+                d["idle"] = "clock"
             if d["type"] == "web":
                 if d["device"]:
                     problems.append(f"displays.{name}: `device` isn't used; the port is now "
@@ -90,6 +95,23 @@ class Service:
         log(f"config loaded from {self.config_path} "
             f"(displays: {', '.join(self.workers) or 'none'}; easter eggs from modules: {len(entries)})")
 
+    def show_phone_code(self):
+        """Put the phone page's QR code on every display, and on devices that
+        already have the page open, until another one opens it or the time is
+        up. Returns whether there was anywhere to put it."""
+        page, host = self.site.display(), own_address()
+        if not (page and host):
+            return False
+        workers = list(self.workers.values())
+        until, before = time.monotonic() + PHONE_CODE_TIME, page.opened
+
+        def done():
+            return (time.monotonic() > until or page.opened != before
+                    or self.site.display() is not page)
+        for w in workers:
+            w.show_phone_code(host, self.site.port, done)
+        return any(w is not page or page.open_on() for w in workers)
+
     def command(self, line):
         parts = line.split()
         if not parts:
@@ -108,6 +130,8 @@ class Service:
             for w in chosen:
                 w.choose(name)
             return "\n".join(["ok", *(f"{w.label}: mode={w.mode}" for w in chosen)])
+        if cmd == "phonecode" and not rest:
+            return "ok" if self.show_phone_code() else "error nowhere to show it"
         if cmd == "reload" and not rest:
             self.load()
             return "ok"

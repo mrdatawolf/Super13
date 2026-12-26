@@ -7,7 +7,7 @@ from unittest import mock
 
 from PIL import Image
 
-from super13 import control, modules, service, workers
+from super13 import control, modules, screens, service, workers
 from super13.displays import DISPLAYS, Display
 
 
@@ -41,8 +41,15 @@ class FakeDisplay(Display):
         self.closed += 1
 
 
+STATS = {"cpu": {"percent": 42, "temp": 61.4},
+         "gpu": {"percent": 100, "temp": 70, "used": 2 * 1024 ** 3, "total": 8 * 1024 ** 3},
+         "memory": {"used": 10 * 1024 ** 3, "total": 32 * 1024 ** 3},
+         "network": {"down": 1.2e6, "up": 300}}
+
+
 class FakeSources:
     def __init__(self, settings):
+        self.stats = mock.Mock(get=lambda now: STATS)
         self.media = mock.Mock(error=None)
         self.media.get.side_effect = lambda now: (None, now)
 
@@ -136,6 +143,34 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual([w.mode for w in s.workers.values()], ["clock", "clock"])
         for bad in ("", "nope", "screen", "screen nope", "screen clock nope"):
             self.assertTrue(s.command(bad).startswith("error"), bad)
+
+    def test_idle_screens(self):
+        s = self.start('[displays.a]\ntype = "fake"\nidle = "stats"\n[displays.b]\ntype = "fake"\n'
+                       '[displays.c]\ntype = "fake"\nidle = "x"\n')
+        a, b, c = (s.workers[n] for n in "abc")
+        self.assertTrue(wait_for(lambda: (a.shown, b.shown, c.shown) == ("stats", "clock", "clock")))
+        turns = {"idle": "both"}
+        self.assertEqual([screens.idle_screen(turns, t) for t in (0, 9, 10, 20)],
+                         ["clock", "clock", "stats", "clock"])
+
+    def test_phone_code(self):
+        s = self.start('[displays.a]\ntype = "fake"\n')
+        self.assertIn("error", s.command("phonecode"))      # there's no phone page
+        a, page = s.workers["a"], mock.Mock(opened=0)
+        with mock.patch.object(s.site, "display", return_value=page), \
+                mock.patch.object(service, "own_address", return_value="192.168.229.29"):
+            self.assertEqual(s.command("phonecode"), "ok")
+            self.assertTrue(wait_for(lambda: a.shown == "phonecode"))
+            page.opened = 1             # a phone scanned it
+            self.assertTrue(wait_for(lambda: a.shown == "clock"))
+            s.command("phonecode")
+            self.assertTrue(wait_for(lambda: a.shown == "phonecode"))
+            s.command("screen stats a")
+            self.assertTrue(wait_for(lambda: a.shown == "stats"))
+            with mock.patch.object(service, "PHONE_CODE_TIME", 0):
+                s.command("screen auto a")
+                s.command("phonecode")
+            self.assertTrue(wait_for(lambda: a.shown == "clock"))
 
     def test_config_changes(self):
         s = self.start('[displays.a]\ntype = "fake"\n[displays.b]\ntype = "fake"\n')

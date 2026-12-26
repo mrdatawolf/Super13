@@ -6,9 +6,14 @@
     /events         what to show, as server-sent events of JSON
     /art/ID         a picture from an easter egg
     /control        POST {"action": "playpause" | "previous" | "next"}
+    /open           POST {"page": ID} every 10 seconds while the display is open
 
     /setup, /setup.js, /setup.css   the settings page
     /settings       GET the settings, or POST changes (see setup.py)
+    /qr.svg         a QR code of the display's address
+    /modules        the easter-egg modules (see eggs.py)
+    /preview        the display, playing one opening: ?module=NAME or ?title=TEXT
+    /preview.json, /preview.gif     what it shows, and the same on the G13
 
 It only listens while the display or the settings page is turned on. Anyone on
 the local network can use what's on; other websites open in the same browser
@@ -18,14 +23,16 @@ import errno
 import ipaddress
 import json
 import os
+import re
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
 
-from .. import config
+from .. import config, qr
 from ..sources.media import ACTIONS
 from ..workers import log
-from . import setup
+from . import eggs, setup
 
 LISTEN = "0.0.0.0"
 FOLDER = os.path.dirname(os.path.abspath(__file__))
@@ -34,6 +41,7 @@ DISPLAY_PAGES = {"/": ("index.html", HTML), "/app.js": ("app.js", JS),
                  "/style.css": ("style.css", CSS)}
 SETUP_PAGES = {"/setup": ("setup.html", HTML), "/setup.js": ("setup.js", JS),
                "/setup.css": ("setup.css", CSS)}
+SETUP_DATA = ("/settings", "/qr.svg", "/modules", "/preview", "/preview.json", "/preview.gif")
 MAX_CONNECTIONS = 40
 MAX_BODY = 4000
 KEEP_ALIVE = 10.0       # seconds between messages when nothing changes
@@ -41,6 +49,9 @@ LOCAL_NAMES = (".local", ".lan", ".home", ".internal", ".localdomain", ".home.ar
 
 PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
                "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+# The settings page shows previews in a frame, and the G13's as a blob.
+SETUP_POLICY = PAGE_POLICY.replace("data:;", "data: blob:; frame-src 'self';")
+PREVIEW_POLICY = PAGE_POLICY.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
 # SVGs have been checked, but if one is opened on its own it still can't do anything.
 ART_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 
@@ -86,6 +97,17 @@ class Site:
         self.settings_on = False
         self.problem = None
         self._server = None
+        self._art = {}              # for previews
+        self._art_lock = threading.Lock()
+
+    def keep_art(self, art, most):
+        with self._art_lock:
+            kept = {**{k: v for k, v in self._art.items() if k not in art}, **art}
+            self._art = dict(list(kept.items())[-most:])
+
+    def art(self, ident):
+        worker = self.display()
+        return (worker and worker.art.get(ident)) or self._art.get(ident)
 
     def display(self):
         """The web display's worker, or None."""
@@ -201,9 +223,34 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, code, data):
         self._send(code, "application/json", json.dumps(data).encode())
 
-    def _file(self, name, kind):
+    def _file(self, name, kind, policy=PAGE_POLICY):
         with open(os.path.join(FOLDER, name), "rb") as f:
-            self._send(200, kind, f.read())
+            self._send(200, kind, f.read(), policy)
+
+    def _settings_page(self, path):
+        site = self.server.site
+        if not site.settings_on:
+            return self._send(403, body=b"The settings page is off. To turn it on, run this "
+                                        b"on the computer:\n\n    super13 settings on\n")
+        if path == "/settings":
+            return self._json(200, setup.view(site))
+        if path == "/qr.svg":
+            site.service.show_phone_code()      # on the G13 too
+            return self._send(200, "image/svg+xml", qr.svg(site.address()).encode(), ART_POLICY)
+        if path == "/modules":
+            return self._json(200, eggs.view(site.service.config_path))
+        if path == "/preview":
+            return self._file(*DISPLAY_PAGES["/"], PREVIEW_POLICY)
+        if path in SETUP_PAGES:
+            return self._file(*SETUP_PAGES[path], SETUP_POLICY)
+        query = parse_qs(self.path.partition("?")[2])
+        wanted = [query.get(k, [""])[0] for k in ("module", "title")]
+        try:
+            if path == "/preview.json":
+                return self._json(200, eggs.phone(site, *wanted))
+            return self._send(200, "image/gif", eggs.g13(site, *wanted))
+        except eggs.NoPreview as e:
+            return self._json(404, {"error": str(e)})
 
     def _from_here(self):
         """Whether the address used is a local one. A website could point its
@@ -218,6 +265,14 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return bool(name) and ("." not in name or name.endswith(LOCAL_NAMES))
 
+    def _who(self):
+        """The kind of device asking, and its address."""
+        agent, address = self.headers.get("User-Agent", ""), self.client_address[0]
+        kind = next((name for word, name in (("iPhone", "iPhone"), ("iPad", "iPad"),
+                                             ("Android", "Android")) if word in agent), "browser")
+        return f"{kind} on this computer" if address in ("127.0.0.1", own_address()) \
+            else f"{kind} at {address}"
+
     def _refused(self):
         if self._from_here():
             return False
@@ -230,13 +285,8 @@ class Handler(BaseHTTPRequestHandler):
             return None
         site, path = self.server.site, self.path.partition("?")[0]
         worker = site.display()
-        if path in SETUP_PAGES or path == "/settings":
-            if not site.settings_on:
-                return self._send(403, body=b"The settings page is off. To turn it on, run this "
-                                            b"on the computer:\n\n    super13 settings on\n")
-            if path == "/settings":
-                return self._json(200, setup.view(site))
-            return self._file(*SETUP_PAGES[path])
+        if path in SETUP_PAGES or path in SETUP_DATA:
+            return self._settings_page(path)
         if path == "/" and not worker:
             if site.settings_on:
                 return self._send(303, Location="/setup")
@@ -245,7 +295,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._file(*DISPLAY_PAGES[path])
         if path == "/events" and worker:
             return self._events(worker)
-        art = worker and worker.art.get(path.removeprefix("/art/"))
+        art = site.art(path.removeprefix("/art/"))
         if art:
             return self._send(200, *art, policy=ART_POLICY, cache="private, max-age=86400")
         return self._send(404, body=b"Not found\n")
@@ -256,7 +306,7 @@ class Handler(BaseHTTPRequestHandler):
             return None
         site, worker = self.server.site, self.server.site.display()
         # The header can't be sent by another website's page without asking.
-        if self.path not in ("/control", "/settings") or self.headers.get("X-Super13") != "1":
+        if self.path not in ("/control", "/open", "/settings") or self.headers.get("X-Super13") != "1":
             return self._send(404, body=b"Not found\n")
         try:
             length = int(self.headers.get("Content-Length", ""))
@@ -275,6 +325,13 @@ class Handler(BaseHTTPRequestHandler):
             except (setup.Refused, config.ConfigError) as e:
                 return self._json(400, {"error": str(e)})
             return self._json(200, setup.view(site))
+        if self.path == "/open":
+            page = data.get("page")
+            if not isinstance(page, str) or not re.fullmatch(r"[a-z0-9]{6,32}", page):
+                return self._send(400, body=b"Bad request\n")
+            if worker:
+                worker.check_in(page, self._who(), data.get("leaving") is True)
+            return self._send(204 if worker else 409)
         if data.get("action") not in ACTIONS:
             return self._send(400, body=b"Bad request\n")
         return self._send(204 if worker and worker.control(data["action"]) else 409)
@@ -290,17 +347,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Connection", "close")
         self.end_headers()
-        with worker.changed:
-            worker.clients += 1
         seen = -1
-        try:
-            while not ended():
-                with worker.changed:
-                    worker.changed.wait_for(lambda: worker.revision != seen or ended(), KEEP_ALIVE)
-                    seen, message = worker.revision, worker.message()
-                if message and not ended():
-                    self.wfile.write(b"data: " + json.dumps(message).encode() + b"\n\n")
-                    self.wfile.flush()
-        finally:
+        while not ended():
             with worker.changed:
-                worker.clients -= 1
+                worker.changed.wait_for(lambda: worker.revision != seen or ended(), KEEP_ALIVE)
+                seen, message = worker.revision, worker.message()
+            if message and not ended():
+                self.wfile.write(b"data: " + json.dumps(message).encode() + b"\n\n")
+                self.wfile.flush()

@@ -5,8 +5,7 @@ out of `g13-display`, which did this for the Logitech G13 only.
 Super13 can run several displays at once, each with its own screen.
 
 **Status:** the G13 does everything the original did. There is
-a first version of a web page display for phones. PC stats come next, then
-other USB LCDs.
+a web page display for phones, and PC stats on both. Other USB LCDs come next.
 
 ## Install
 
@@ -43,7 +42,9 @@ super13 screen auto --save        # also save it
 super13 g13 --help                # G13 test patterns, text, artwork, backlight
 ```
 
-`auto` shows now playing while a player is playing or paused, else the clock.
+The screens are `clock`, `nowplaying` and `stats`. `auto` shows now playing while
+a player is playing or paused. Otherwise it shows the display's `idle` choice:
+the clock, PC stats, or both in turn.
 
 ## Settings
 
@@ -74,7 +75,8 @@ settings = false        # whether the settings page is available
 [displays.g13]          # on by default; the name is up to you
 type = "g13"            # g13 | file | web
 enabled = true
-screen = "auto"         # auto | clock | nowplaying
+screen = "auto"         # auto | clock | nowplaying | stats
+idle = "clock"          # when nothing is playing: clock | stats | both
 device = ""             # empty finds the G13
 
 [displays.preview]      # a PNG file, for trying things without hardware
@@ -86,6 +88,9 @@ twelve_hour = false
 seconds = true
 date = true
 date_format = "%a %b %d %Y"
+
+[stats]
+fahrenheit = false
 
 [nowplaying]
 player = ""             # e.g. "vlc"; empty means whichever is playing
@@ -153,7 +158,12 @@ super13 module preview "Ahsoka S01E01" -o ahsoka.gif    # the G13 opening, movin
 artwork at a phone's size. Add `--module FOLDER` to try one that isn't
 installed.
 
-To change a module from your config without editing it:
+The settings page lists the modules too. You can turn each one off, change its
+timing, and preview its opening as a phone and the G13 would show it, with a
+countdown for each step. "Try a
+title" shows which opening a film or show gets.
+
+The same changes in the config:
 
 ```toml
 [modules.StarWars]
@@ -168,6 +178,14 @@ enabled = false
 See [G13.md](G13.md) for testing the G13's display, preparing artwork for it, and
 what else the kernel offers.
 
+## PC stats
+
+The `stats` screen shows how busy the processor and graphics card are, their
+temperatures, and memory use. The phone also shows graphics memory and network
+speed. NVIDIA cards are read through the driver's own library and AMD cards from
+the kernel; Intel graphics aren't supported yet. Nothing is measured while no
+display is showing it.
+
 ## Phone display
 
 A phone, or anything else with a browser, can show the clock and what's playing
@@ -179,7 +197,11 @@ super13 phone         # print the address again
 super13 phone off
 ```
 
-Open the address on a phone that's on the same network as the PC. Tap the page
+Open the address on a phone that's on the same network as the PC, or scan the QR
+code, which `super13 phone` and the settings page both show. Your displays
+show one too, as do phones that already have the page open, for a minute or
+until another device opens it. `super13 status`
+and the settings page list the devices that have it open. Tap the page
 for full screen. It can also be turned on from the settings page.
 
 - **Who can see it:** anyone on your network can see what's playing and use the
@@ -197,12 +219,13 @@ for full screen. It can also be turned on from the settings page.
 | `super13/service.py` | Starts the displays, config reloading, control commands |
 | `super13/workers.py` | One worker thread per display |
 | `super13/displays/` | Displays the PC draws pictures for: `g13`, `file` |
-| `super13/web/` | The web server, the phone display (`web`), and the settings page (`setup`) |
+| `super13/web/` | The web server, the phone display (`web`), and the settings page (`setup`, `eggs`) |
 | `super13/openings.py` | Easter-egg matching and timing, shared by every display |
 | `super13/screens/` | What can be shown; layouts are designed for 160x43 so far |
 | `super13/modules.py` | Loads easter-egg modules from `~/.config/super13/modules` (see [MODULES.md](MODULES.md)) |
 | `super13/pictures.py`, `svg.py` | Loading artwork; checking SVGs and drawing them in a limited process |
 | `super13/sources/` | Data collected once and shared by all displays |
+| `super13/qr.py` | Draws the QR code for the phone's address |
 | `super13/control.py` | The control socket, `$XDG_RUNTIME_DIR/super13.sock` |
 | `super13/moduletool.py` | `super13 module ...` |
 | `super13/g13tool.py` | `super13 g13 ...` |

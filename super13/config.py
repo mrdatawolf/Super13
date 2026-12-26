@@ -23,7 +23,8 @@ G13_CONFIG_PATH = os.path.join(os.path.dirname(CONFIG_DIR), "g13", "config.toml"
 DISPLAY_DEFAULTS = {
     "type": "",                # a displays.DISPLAYS key; empty = same as NAME
     "enabled": True,
-    "screen": "auto",          # auto | clock | nowplaying
+    "screen": "auto",          # auto | clock | nowplaying | stats
+    "idle": "clock",           # what auto shows when nothing is playing: clock | stats | both
     "device": "",              # empty = find it (g13); the PNG to write (file); unused (web)
 }
 
@@ -55,6 +56,9 @@ DEFAULTS = {
         "seconds": True,
         "date": True,
         "date_format": "%a %b %d %Y",
+    },
+    "stats": {
+        "fahrenheit": False,
     },
     "nowplaying": {
         "player": "",          # MPRIS name such as "vlc"; empty = whichever is playing
@@ -97,7 +101,8 @@ COMMENTS = {
     "first_run": "true until setup is finished; makes the settings page available",
     "port": "for the phone page and the settings page",
     "settings": "whether the settings page is available (super13 settings on | off)",
-    "screen": "auto | clock | nowplaying  (auto: now playing while a player is active, else clock)",
+    "screen": "auto | clock | nowplaying | stats  (auto: now playing while a player is active, else idle)",
+    "idle": "clock | stats | both  (both: taking turns)",
     "clear_on_exit": "blank the displays when super13 stops",
     "type": "g13 | file | web",
     "device": "empty finds the G13; for file, the PNG to write; not used by web",

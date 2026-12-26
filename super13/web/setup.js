@@ -3,7 +3,8 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const KINDS = { g13: "Logitech G13", web: "Phone or tablet", file: "Picture file" };
-const SCREENS = { auto: "Automatic", clock: "Clock", nowplaying: "Now playing" };
+const SCREENS = { auto: "Automatic", clock: "Clock", nowplaying: "Now playing", stats: "PC stats" };
+const IDLE = { clock: "Clock", stats: "PC stats", both: "Clock and PC stats in turn" };
 let finished = false, hide = 0;
 
 function make(tag, text, props) {
@@ -20,8 +21,8 @@ function say(text, bad) {
   if (text && !bad) hide = setTimeout(() => { $("message").hidden = true; }, 2000);
 }
 
-async function ask(changes) {
-  const r = await fetch("/settings", changes && {
+async function ask(changes, path = "/settings") {
+  const r = await fetch(path, changes && {
     method: "POST", headers: { "X-Super13": "1" }, body: JSON.stringify(changes) });
   if (r.status === 403) throw new Error("The settings page has been turned off. To turn it on, run “super13 settings on” on the computer.");
   const data = await r.json();
@@ -43,10 +44,12 @@ async function save(changes) {
       return;
     }
     draw(data);
+    if (changes.modules) await drawModules();
     say("Saved");
   } catch (e) {
     problem(e);
     refresh(true);      // put back what's really set
+    if (changes.modules) drawModules().catch(() => {});
   }
 }
 
@@ -68,20 +71,37 @@ function drawDisplays(s) {
       const controls = make("div", "", { className: "controls" });
       controls.append(screen, on);
       row.append(label, controls);
-      return row;
+      const idle = make("select", "", { className: "idle" });
+      idle.append(...Object.entries(IDLE).map(([value, text]) => make("option", text, { value })));
+      idle.onchange = () => save({ displays: { [d.name]: { idle: idle.value } } });
+      const sub = make("label", "", { className: "row sub" });
+      sub.append(make("span", "When nothing is playing"), idle);
+      const both = make("div");
+      both.append(row, sub);
+      return both;
     }));
   }
   s.displays.forEach((d, i) => {
-    const row = box.children[i], [screen, on] = row.querySelectorAll("select, input");
+    const row = box.children[i], [screen, on] = row.querySelectorAll(".controls > *");
     const status = row.querySelector(".status");
+    const idle = row.querySelector(".idle");
     if (document.activeElement !== screen) screen.value = d.screen;
+    if (document.activeElement !== idle) idle.value = d.idle;
+    idle.parentNode.hidden = d.screen !== "auto" || !d.enabled;
     on.checked = d.enabled;
     const text = d.enabled && d.status === "Off" ? "Starting" : d.status;
-    if (status.dataset.text !== text) {
-      status.dataset.text = text;
+    if (status.dataset.text !== text + s.address) {
+      status.dataset.text = text + s.address;
       status.replaceChildren(text);
-      if (d.type === "web" && d.enabled)
-        status.append(make("br"), "Open ", make("a", s.address, { href: s.address, target: "_blank" }));
+      if (d.type === "web" && d.enabled) {
+        const code = make("button", "Show QR code", { className: "link" });
+        code.onclick = () => {
+          $("qrcode").src = "/qr.svg?" + Date.now();    // the address can change
+          $("qraddress").textContent = s.address;
+          $("qr").showModal();
+        };
+        status.append(make("br"), "Open ", make("a", s.address, { href: s.address, target: "_blank" }), " · ", code);
+      }
     }
   });
 }
@@ -103,6 +123,140 @@ function draw(s, force) {
   }
   if (s.problems.length) say(`The settings file has a problem: ${s.problems[0]}`, true);
 }
+
+// ------------------------------------------------------------- easter eggs
+
+let previewing = "", picture = "";      // the preview's query, and its G13 picture
+
+async function drawModules() {
+  const s = await ask(null, "/modules"), off = [];
+  const inside = (m, list) => list.some((l) => m.label.startsWith(l + "/"));
+  $("modules").replaceChildren(...s.modules.map((m) => {
+    const parentOff = inside(m, off), used = m.enabled && !parentOff;
+    if (!m.enabled) off.push(m.label);
+    const depth = m.label.split("/").length, name = m.label.split("/").pop();
+    const row = make("div", "", { className: `row${depth > 1 ? " inside" : ""}${used ? "" : " off"}` });
+    const label = make("span", name), more = m.matches.length - 3;
+    label.append(make("small", parentOff ? `Off, because ${m.label.slice(0, m.label.lastIndexOf("/"))} is off`
+      : `For ${m.matches.slice(0, 3).join(", ")}${more > 0 ? ` and ${more} more` : ""}`));
+    const time = make("input", "", { type: "number", min: 0, max: 60, step: "any", placeholder: m.seconds,
+      value: m.own_seconds || "", ariaLabel: `Seconds for each ${name} picture` });
+    time.onchange = () => save({ modules: { [m.label]: { splash_seconds: Number(time.value) } } });
+    const play = make("button", "Preview", { className: "small", ariaLabel: `Preview ${name}` });
+    play.onclick = () => openPreview({ module: m.label });
+    const on = make("input", "", { type: "checkbox", checked: m.enabled, ariaLabel: `Use ${name}` });
+    on.onchange = () => save({ modules: { [m.label]: { enabled: on.checked } } });
+    const controls = make("div", "", { className: "controls" });
+    controls.append(time, play, on);
+    row.append(label, controls);
+    return row;
+  }), ...s.problems.map((p) => make("p", p, { className: "note bad" })));
+  $("eggfolder").textContent = (s.modules.length ? "To add more, put their folders in " : "None yet. To add some, put their folders in ") + s.folder;
+}
+
+async function openPreview(what) {
+  const query = "?" + new URLSearchParams(what);
+  try {
+    const found = await ask(null, "/preview.json" + query);
+    $("previewname").textContent = found.module;
+    $("previewtitle").textContent = `Playing “${found.title}”`;
+    setSteps(found.show.opening);
+  } catch (e) { return problem(e); }
+  say("");
+  previewing = query;
+  picture = "";
+  if (!$("preview").open) $("preview").showModal();
+  requestAnimationFrame(countDown);
+  $("ong13").textContent = "Drawing…";
+  blank();
+  try {
+    const r = await fetch("/preview.gif" + query);
+    if (!r.ok) throw new Error();
+    const blob = await r.blob();
+    if (previewing !== query) return;       // closed or changed meanwhile
+    picture = blob;
+    play();
+  } catch { if (previewing === query) $("ong13").textContent = "Couldn’t draw this one"; }
+}
+
+// ---- the countdown: a still picture shouldn't look like something is stuck
+
+let steps = [];         // {end, seconds, text(seconds left)} for each part of the opening
+const CHANGES = { scroll: ["scrolls away", "Scrolling"], rain: ["the rain starts", "Rain, then a wipe"] };
+
+function setSteps(o) {
+  steps = [];
+  let from = 0;
+  const add = (end, text) => {
+    if (end > from) steps.push({ end, seconds: end - from, text });
+    from = Math.max(from, end);
+  };
+  if (o) o.ends.forEach((end, i) => {
+    const last = i === o.ends.length - 1, moves = !last && o.transition ? o.length : 0;
+    const [soon, now] = CHANGES[o.transition] || ["it changes", "Changing"];
+    const next = !last ? (moves ? soon : "the next picture") : o.slide ? "it moves into place" : "the normal layout";
+    add(end - moves, (n) => `Picture ${i + 1} of ${o.ends.length}: ${next} in ${n}`);
+    add(end, (n) => `${now}: ${n} left`);
+  });
+  if (o) add(from + o.slide, (n) => `Moving into place: ${n} left`);
+  $("steps").replaceChildren(...steps.map((s) => {
+    const part = make("div");
+    part.style.flexGrow = s.seconds;
+    part.append(make("i"));
+    return part;
+  }));
+  $("step").textContent = "Getting ready…";
+  $("remaining").textContent = "";
+}
+
+function countDown() {
+  if (!$("preview").open) return;
+  requestAnimationFrame(countDown);
+  const frame = $("onphone").contentWindow, total = steps.length ? steps[steps.length - 1].end : 0;
+  if (!frame || !frame.previewTime) return;
+  const t = frame.previewTime(), n = (s) => `${Math.ceil(s)}s`;
+  const now = steps.find((s) => t < s.end);
+  const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+  set("step", now ? now.text(n(now.end - t)) : "Finished: this stays up while it plays");
+  set("remaining", now ? `${n(total - t)} to go` : "");
+  steps.forEach((s, i) => {
+    const done = Math.min(1, Math.max(0, 1 - (s.end - t) / s.seconds));
+    $("steps").children[i].firstChild.style.width = `${done * 100}%`;
+  });
+}
+
+// An empty frame is white, so it's hidden until there's something in it.
+function blank() {
+  $("onphone").onload = null;
+  $("onphone").style.visibility = "hidden";
+  $("onphone").src = "about:blank";
+}
+
+// Start both together. A new address for the same picture restarts it.
+function play() {
+  if (!picture) return;
+  const old = $("ong13").firstChild;
+  if (old && old.src) URL.revokeObjectURL(old.src);
+  $("ong13").replaceChildren(make("img", "", { src: URL.createObjectURL(picture), alt: "The opening on the G13" }));
+  $("onphone").onload = () => { $("onphone").style.visibility = previewing ? "" : "hidden"; };
+  $("onphone").src = "/preview" + previewing + "&play=" + Date.now();
+}
+
+$("qrclose").onclick = () => $("qr").close();
+$("replay").onclick = play;
+$("close").onclick = () => $("preview").close();
+$("preview").onclose = () => {
+  if ($("preview").open) return;      // this can arrive after the next one has opened
+  previewing = picture = "";
+  blank();
+  $("ong13").replaceChildren();
+};
+$("try").onsubmit = (e) => {
+  e.preventDefault();
+  openPreview({ title: $("trytitle").value });
+};
+// Pick up modules added while this page was in the background.
+addEventListener("focus", () => { if (!finished && !$("modules").contains(document.activeElement)) drawModules().catch(() => {}); });
 
 async function refresh(force) {
   if (finished || document.hidden) return;
@@ -129,3 +283,4 @@ $("done").onclick = async () => {
 };
 setInterval(refresh, 3000);
 refresh();
+drawModules().catch(problem);

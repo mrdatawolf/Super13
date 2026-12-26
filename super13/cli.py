@@ -92,6 +92,12 @@ def cmd_phone(args):
         _apply()
     if any(d["type"] == "web" and d["enabled"] for d in settings["displays"].values()):
         print(f"On a phone on the same network, open:\n\n    {_address(settings)}\n")
+        if control.request("phonecode") == "ok":
+            print("Your displays, and devices that already have it open, show a QR code for a\n"
+                  "minute or until another device opens the page.\n")
+        if sys.stdout.isatty():
+            from . import qr
+            print("or scan this with its camera:\n\n" + qr.terminal(_address(settings)) + "\n")
     else:
         print("The phone page is off. Turn it on with: super13 phone on")
     return 0

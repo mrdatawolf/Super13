@@ -5,14 +5,17 @@ file, which the service then picks up as it would any other edit."""
 from datetime import datetime
 
 from .. import __version__, config
-from ..screens import SCREENS
+from ..modules import MAX_SECONDS
+from ..screens import IDLE, SCREENS
+from . import eggs
 
 SCREEN_NAMES = ["auto", *SCREENS]
 DATE_FORMATS = ["%a %b %d %Y", "%a %d %b %Y", "%A %d %B", "%A, %B %d", "%Y-%m-%d", "%d/%m/%Y",
                 "%m/%d/%Y"]
 # The plain settings the page may change. Others, such as files to write to,
 # are left to the config file.
-PLAIN = {"clock": ("twelve_hour", "seconds", "date", "date_format"),
+PLAIN = {"stats": ("fahrenheit",),
+         "clock": ("twelve_hour", "seconds", "date", "date_format"),
          "nowplaying": ("player", "show_clock", "show_paused")}
 MAX_TEXT = 80
 
@@ -26,19 +29,22 @@ def _status(worker):
         return "Off"
     if worker.is_open:
         if worker.type == "web":
-            return f"Ready, open on {worker.clients} device{'' if worker.clients == 1 else 's'}"
+            return f"Open on: {', '.join(worker.open_on())}" if worker.open_on() \
+                else "Ready, but not open on any device"
         return {"clock": "Showing the clock",
-                "nowplaying": "Showing now playing"}.get(worker.shown, "Starting")
+                "nowplaying": "Showing now playing",
+                "stats": "Showing PC stats", "phonecode": "Showing the phone's QR code"}.get(worker.shown, "Starting")
     return "Not found; it will start when it's connected" if worker._last_error else "Starting"
 
 
 def view(site):
     settings, problems = config.load(site.service.config_path)
     workers = dict(site.service.workers)
-    displays = [{"name": name, "type": d["type"], "enabled": d["enabled"], "screen": d["screen"],
+    displays = [{"name": name, "type": d["type"], "enabled": d["enabled"], "screen": d["screen"], "idle": d["idle"],
                  "status": _status(workers.get(name))} for name, d in settings["displays"].items()]
     if "phone" not in settings["displays"] and not any(d["type"] == "web" for d in displays):
         displays.append({"name": "phone", "type": "web", "enabled": False, "screen": "auto",
+                         "idle": "clock",
                          "status": "Off"})
     formats = list(dict.fromkeys([*DATE_FORMATS, settings["clock"]["date_format"]]))
     return {
@@ -91,10 +97,34 @@ def change(site, data):
             elif name == "displays":
                 for display, options in _table(value, name).items():
                     _display(settings["displays"], display, _table(options, display))
+            elif name == "modules":
+                known = eggs.installed(settings)[0]
+                for label, options in _table(value, name).items():
+                    if label not in known:
+                        raise Refused(f"There's no module called {label}")
+                    _module(settings, label, _table(options, label))
             else:
                 raise Refused(f"{name} can't be changed here")
 
     config.update(apply, site.service.config_path)
+
+
+def _module(settings, label, options):
+    key = eggs.key_for(settings, label)
+    choice = {**config.MODULE_DEFAULTS, **settings["modules"].get(key, {})}
+    for name, value in options.items():
+        if name == "enabled":
+            choice[name] = _checked(True, value, name)
+        elif name == "splash_seconds":      # 0 goes back to the module's own
+            if type(value) not in (int, float) or not 0 <= value <= MAX_SECONDS:
+                raise Refused(f"The time should be a number of seconds up to {MAX_SECONDS}")
+            choice[name] = float(value)
+        else:
+            raise Refused(f"{name} can't be changed here")
+    if choice == config.MODULE_DEFAULTS:
+        settings["modules"].pop(key, None)
+    else:
+        settings["modules"][key] = choice
 
 
 def _display(displays, name, options):
@@ -105,7 +135,8 @@ def _display(displays, name, options):
     for key, value in options.items():
         if key == "enabled":
             displays[name][key] = _checked(True, value, key)
-        elif key == "screen" and value in SCREEN_NAMES:
+        elif (key == "screen" and value in SCREEN_NAMES) or (
+                key == "idle" and value in list(IDLE)):
             displays[name][key] = value
         else:
             raise Refused(f"{key} can't be changed to that here")

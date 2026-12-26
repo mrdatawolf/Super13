@@ -1,4 +1,5 @@
 import http.client
+import io
 import json
 import os
 import socket
@@ -132,11 +133,42 @@ class WebTest(WebBase):
         self.assertEqual(next(told)["media"]["status"], "Paused")
         w.choose("clock")
         self.assertEqual(next(told)["screen"], "clock")
-        self.assertIn("open pages=1", w.status())
         w.stop()
         self.assertEqual(list(told), [])        # open pages are let go
         w.join(5)
         self.assertFalse(w.is_alive())
+
+    def test_pages_check_in(self):
+        w = self.start()
+        phone = {"X-Super13": "1", "User-Agent": "Mozilla/5.0 (Linux; Android 15)"}
+
+        def tell(data, headers=phone):
+            return self.ask("POST", "/open", json.dumps(data), headers)[0].status
+        self.assertIn("open on=nothing", w.status())
+        self.assertEqual(tell({"page": "abc123"}), 204)
+        self.assertEqual(tell({"page": "abc123"}), 204)     # the same one again
+        self.assertEqual(w.open_on(), ["Android on this computer"])
+        with mock.patch.object(web, "GONE", 0):
+            self.assertEqual(w.open_on(), [])
+        self.assertEqual(tell({"page": "abc123", "leaving": True}), 204)
+        self.assertEqual(w.open_on(), [])
+        for bad in ({}, {"page": 1}, {"page": "../x"}, {"page": "a" * 99}):
+            self.assertEqual(tell(bad), 400)
+        self.assertEqual(tell({"page": "abc123"}, {}), 404)
+        for i in range(web.MAX_PAGES + 5):
+            w.check_in(f"page{i}", "x")
+        self.assertEqual(len(w.open_on()), web.MAX_PAGES)
+
+    def test_phone_code(self):
+        w = self.start()
+        told, done = self.messages(), []
+        self.assertIsNone(next(told)["code"])
+        w.show_phone_code("10.0.0.1", 5000, lambda: bool(done))
+        code = next(told)["code"]
+        self.assertEqual(code["address"], "http://10.0.0.1:5000/")
+        self.assertIn(b"<svg", self.ask("GET", code["src"])[1])
+        done.append(1)
+        self.assertIsNone(next(told)["code"])
 
     def test_steady_playing_sends_nothing(self):
         w = self.start()
@@ -283,6 +315,82 @@ class SetupTest(WebBase):
         status, body = self.post({"clock": {"seconds": True}})
         self.assertEqual(status, 400)
         self.assertIn("mistake", json.loads(body)["error"])
+
+    def add_modules(self):
+        root = os.path.join(self.dir, "modules")
+        for name, text in (("Films", 'match = "films"\ntitles = "One, Two"\nseries_card = true\n'
+                                     'transition = "scroll"\nsplash_seconds = 1.0'),
+                           ("Films/Three", 'match = "three"'), ("Bad", "match = ")):
+            os.makedirs(os.path.join(root, name))
+            with open(os.path.join(root, name, "module.toml"), "w") as f:
+                f.write(text)
+        for name, size in (("franchise", (160, 43)), ("logo", (50, 43))):
+            Image.new("1", size, 1).save(os.path.join(root, "Films", name + ".png"))
+        p = mock.patch.object(modules, "folders", lambda: [root])
+        p.start()
+        self.addCleanup(p.stop)
+
+    def get(self, path):
+        r, body = self.ask("GET", path)
+        return r.status, json.loads(body)
+
+    def test_modules(self):
+        self.add_modules()
+        s = self.run_service("first_run = true")
+        _, told = self.get("/modules")
+        self.assertEqual([(m["label"], m["enabled"], m["seconds"]) for m in told["modules"]],
+                         [("Films", True, 1.0), ("Films/Three", True, 1.0)])
+        self.assertEqual(told["modules"][0]["matches"], ["films", "One", "Two"])
+        self.assertTrue(told["problems"][0].startswith("Bad: "))
+        self.assertEqual(self.post({"modules": {"Films": {"splash_seconds": 2.5}}})[0], 200)
+        self.assertEqual(self.post({"modules": {"Films/Three": {"enabled": False}}})[0], 200)
+        _, told = self.get("/modules")
+        self.assertEqual([(m["enabled"], m["seconds"], m["own_seconds"]) for m in told["modules"]],
+                         [(True, 2.5, 2.5), (False, 2.5, 0)])
+        s.check_config()
+        entries, _ = modules.load(choices=config.load()[0]["modules"])
+        self.assertEqual([(e["match"], e["splash_seconds"]) for e in entries], [("films", 2.5)])
+        for bad in ({"Nope": {"enabled": True}}, {"Films": {"enabled": 1}}, {"Films": 1},
+                    {"Films": {"splash_seconds": 61}}, {"Films": {"splash_seconds": -1}},
+                    {"Films": {"splash_seconds": float("nan")}}, {"Films": {"splash_seconds": "2"}},
+                    {"Films": {"match": "x"}}):
+            self.assertEqual(self.post({"modules": bad})[0], 400, bad)
+        # back to how they come: nothing is left in the config
+        self.post({"modules": {"Films": {"splash_seconds": 0}, "Films/Three": {"enabled": True}}})
+        self.assertEqual(config.load()[0]["modules"], {})
+
+    def test_previews(self):
+        self.add_modules()
+        s = self.run_service('first_run = true\n[modules."films/three"]\nenabled = false')
+        status, told = self.get("/preview.json?module=Films")
+        self.assertEqual((status, told["title"]), (200, "One S01E01"))
+        self.assertEqual(told["show"]["opening"]["cards"][1], {"text": "ONE"})
+        self.assertEqual(told["show"]["media"]["title"], "S01E01")
+        self.assertEqual(self.ask("GET", told["show"]["opening"]["cards"][0]["src"])[0].status, 200)
+        self.assertEqual(self.get("/preview.json?title=Two+S01E02")[1]["module"], "Films")
+        self.assertEqual(self.get("/preview.json?title=Three")[0], 404)     # it's off
+        self.assertEqual(self.get("/preview.json?module=Films/Three")[1]["title"], "Three S01E01")
+        for bad in ("", "?module=Nope", "?title=" + "a" * 300, "?title=Else"):
+            self.assertTrue(self.get("/preview.json" + bad)[1]["error"])
+        r, body = self.ask("GET", "/preview.gif?module=Films")
+        with Image.open(io.BytesIO(body)) as gif:
+            self.assertEqual((gif.format, gif.size), ("GIF", (640, 172)))
+            self.assertGreater(gif.n_frames, 20)
+        self.assertIn("frame-ancestors 'self'",
+                      self.ask("GET", "/preview")[0].getheader("Content-Security-Policy"))
+        self.post({"done": True})
+        config.update(lambda c: c["displays"].update(
+            phone={**config.DISPLAY_DEFAULTS, "type": "web"}))
+        s.check_config()
+        for path in ("/modules", "/preview", "/preview.json?module=Films", "/preview.gif"):
+            self.assertEqual(self.ask("GET", path)[0].status, 403, path)
+
+    def test_qr_code(self):
+        self.run_service("first_run = true")
+        r, body = self.ask("GET", "/qr.svg")
+        self.assertEqual((r.status, r.getheader("Content-Type")), (200, "image/svg+xml"))
+        self.assertIn(b"<path", body)
+        self.post({"done": True})
 
     def test_ports(self):
         with socket.socket() as other:

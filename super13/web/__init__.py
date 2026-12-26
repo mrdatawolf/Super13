@@ -14,11 +14,15 @@ import threading
 import time
 from datetime import datetime
 
-from .. import __version__, openings, pictures
+from .. import __version__, openings, pictures, qr
+from ..screens import idle_screen
 from ..screens.transitions import TRANSITIONS
 from ..sources.media import POLL_TIME
+from ..sources.stats import degrees
 from ..workers import WORKERS, Worker, log
 
+GONE = 25.0             # a page that hasn't checked in for this long isn't open
+MAX_PAGES = 40
 SEEK = 1.5              # a position this many seconds off means someone skipped
 ART_SIZE = (1600, 1600)
 
@@ -30,7 +34,9 @@ class WebWorker(Worker):
         super().__init__(name, settings, sources)
         self.changed = threading.Condition()    # notified after each new state
         self.revision = 0
-        self.clients = 0
+        self._phone_code = None     # (what the page needs, a function that says when it's done)
+        self.opened = 0             # how many times a page has been opened
+        self._pages = {}            # id: (when it last checked in, description)
         self.art = {}               # id: (content type, bytes)
         self._state = None          # what message() is made from
         self._art_for = {}          # path: description for the page, or None
@@ -52,9 +58,7 @@ class WebWorker(Worker):
             self.is_open = True
             self._last_error = None
         state = self._look(now)
-        if state["screen"] != self.shown:
-            log(f"{self.label}: showing {state['screen']}")
-            self.shown = state["screen"]
+        self._showing(state["screen"])
         if self._differs(state):
             with self.changed:
                 self._state = state
@@ -69,14 +73,16 @@ class WebWorker(Worker):
         media, polled_at = self._sources.media.get(now)
         active = media and (media["status"] == "Playing"
                             or (n["show_paused"] and media["status"] == "Paused"))
-        screen = self.mode if self.mode != "auto" else "nowplaying" if active else "clock"
+        screen = self.mode if self.mode != "auto" else "nowplaying" if active \
+            else idle_screen(self.options, now)
         state = {
             "version": __version__,
             "screen": screen,
             "clock": {"twelve_hour": c["twelve_hour"], "seconds": c["seconds"],
                       "date": datetime.now().strftime(c["date_format"]) if c["date"] else ""},
             "note": self._sources.media.error or "",
-            "media": None, "opening": None,
+            "media": None, "opening": None, "code": self._code(),
+            "stats": self._stats(now) if screen == "stats" else None,
         }
         if not media:
             self._playing_id = self._opening = None
@@ -108,6 +114,35 @@ class WebWorker(Worker):
                           "panel": panel}
         state["_position"], state["_at"] = media["position"], polled_at
         return state
+
+    def show_phone_code(self, host, port, done):
+        """Show the page's QR code on devices that have it open, until done()."""
+        address = f"http://{host}:{port}/"
+        self._phone_code = {"svg": qr.svg(address).encode(), "address": address}, done
+        self._wake.set()
+
+    def choose(self, screen):
+        self._phone_code = None
+        super().choose(screen)
+
+    def _code(self):
+        code = self._phone_code
+        if not code:
+            return None
+        if code[1]():
+            self._phone_code = None
+            return None
+        ident = hashlib.sha256(code[0]["svg"]).hexdigest()[:24]
+        self.art[ident] = "image/svg+xml", code[0]["svg"]
+        return {"src": f"/art/{ident}", "address": code[0]["address"]}
+
+    def _stats(self, now):
+        stats, fahrenheit = self._sources.stats.get(now), self._settings["stats"]["fahrenheit"]
+        out = {"unit": "F" if fahrenheit else "C", **stats}
+        for part in ("cpu", "gpu"):
+            if stats[part]:
+                out[part] = {**stats[part], "temp": degrees(stats[part]["temp"], fahrenheit)}
+        return out
 
     def _differs(self, new):
         old = self._state
@@ -179,7 +214,23 @@ class WebWorker(Worker):
         return done
 
     def status(self):
-        return super().status() + f" open pages={self.clients}"
+        return super().status() + f" open on={', '.join(self.open_on()) or 'nothing'}"
+
+    def check_in(self, page, who, leaving=False):
+        """A page saying it's open, or that it's closing. A connection alone
+        can look fine long after a phone has gone."""
+        now = time.monotonic()
+        with self.changed:
+            self.opened += not leaving and page not in self._pages
+            self._pages = {k: v for k, v in self._pages.items()
+                           if now - v[0] < GONE and k != page}
+            if not leaving and len(self._pages) < MAX_PAGES:
+                self._pages[page] = now, who
+
+    def open_on(self):
+        """A description of each open page's device."""
+        now = time.monotonic()
+        return sorted(who for at, who in list(self._pages.values()) if now - at < GONE)
 
     def _close(self):
         self.is_open = False

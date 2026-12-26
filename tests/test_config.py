@@ -26,7 +26,7 @@ class ConfigTest(unittest.TestCase):
         c, problems = config.load(self.path)
         self.assertEqual(problems, [])
         self.assertEqual(c["displays"]["g13"],
-                         {"type": "g13", "enabled": True, "screen": "clock", "device": ""})
+                         {"type": "g13", "enabled": True, "screen": "clock", "idle": "clock", "device": ""})
         self.assertEqual(c["displays"]["file"]["type"], "file")
 
     def test_bad_values_are_reported_and_ignored(self):

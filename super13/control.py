@@ -6,6 +6,7 @@ One-line commands:
     status                  -> ok, the version, the web server, then one line per display
     screen NAME [DISPLAY]   -> show NAME (or "auto") until the config changes,
                                on every display unless one is given
+    phonecode               -> show the phone page's QR code for a minute
     reload                  -> re-read the config now
 """
 import os

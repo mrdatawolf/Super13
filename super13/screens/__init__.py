@@ -5,10 +5,22 @@ it in SCREENS (and give it a config table in config.DEFAULTS)."""
 from .base import Screen
 from .clock import ClockScreen
 from .nowplaying import NowPlayingScreen
+from .stats import StatsScreen
 
-SCREENS = {cls.name: cls for cls in (ClockScreen, NowPlayingScreen)}
+SCREENS = {cls.name: cls for cls in (ClockScreen, NowPlayingScreen, StatsScreen)}
 
-# What "auto" mode tries, in order; the last one is the fallback.
-AUTO_ORDER = ["nowplaying", "clock"]
+# What "auto" mode tries, in order, before a display's idle screens.
+AUTO_ORDER = ["nowplaying"]
 
-__all__ = ["Screen", "SCREENS", "AUTO_ORDER"]
+# What a display's `idle` can be, and the screens it takes turns showing.
+IDLE = {"clock": ("clock",), "stats": ("stats",), "both": ("clock", "stats")}
+IDLE_TURN = 10.0        # seconds for each
+
+
+def idle_screen(options, now):
+    """The screen a display shows in auto mode when nothing else wants it."""
+    turns = IDLE[options["idle"]]
+    return turns[int(now // IDLE_TURN) % len(turns)]
+
+
+__all__ = ["Screen", "SCREENS", "AUTO_ORDER", "IDLE", "idle_screen"]

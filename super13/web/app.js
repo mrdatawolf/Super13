@@ -5,6 +5,7 @@
 const $ = (id) => document.getElementById(id);
 const PLAY = "M7 4.5v15l12.5-7.5z", PAUSE = "M6 5h4v14H6zM14 5h4v14h-4z";
 const NAME_LINES = 3;
+const PREVIEW = location.pathname === "/preview";   // in a frame on the settings page
 
 let state = null;       // the last message from the computer
 let heard = 0;          // when it came, by performance.now()
@@ -229,6 +230,7 @@ function drawClock() {
   if (el.dataset.shown !== time + end) {
     el.dataset.shown = time + end;
     el.textContent = time;
+    el.classList.toggle("twelve", !!end);
     if (end) {
       const small = document.createElement("small");
       small.textContent = end;
@@ -236,6 +238,52 @@ function drawClock() {
     }
   }
   setText($("date"), state.clock.date);
+}
+
+const known = (n) => n !== null && n !== undefined;
+const gigabytes = (n) => { const g = n / 1024 ** 3; return g < 9.95 ? g.toFixed(1) : g.toFixed(0); };
+function rate(n) {
+  const units = ["KB/s", "MB/s", "GB/s"];
+  let i = 0;
+  for (n /= 1000; n >= 999.5 && i < 2; i++) n /= 1000;
+  return `${n < 9.95 && i ? n.toFixed(1) : n.toFixed(0)} ${units[i]}`;
+}
+
+function drawStats() {
+  const s = state.stats;
+  setText($("statstime"), clockText(false).join(" "));
+  setText($("statsdate"), state.clock.date);
+  if (!s) return;
+  const percent = (n) => (known(n) ? `${n}%` : "--");
+  const warmth = (part) => (known(part.temp) ? `${part.temp}°${s.unit}` : "");
+  const share = (m) => (known(m.used) && m.total ? `${gigabytes(m.used)} of ${Math.round(m.total / 1024 ** 3)} GB` : "");
+  // name, the figure, beside it, how full the bar is (undefined: no bar)
+  const tiles = [["Processor", percent(s.cpu.percent), warmth(s.cpu), s.cpu.percent]];
+  if (s.gpu) tiles.push(["Graphics", percent(s.gpu.percent), [share(s.gpu), warmth(s.gpu)].filter(Boolean).join("\n"), s.gpu.percent]);
+  if (s.memory) {
+    const full = Math.round(s.memory.used / s.memory.total * 100);
+    tiles.push(["Memory", `${full}%`, share(s.memory), full]);
+  }
+  tiles.push(["Network", s.network ? `↓ ${rate(s.network.down)}` : "--", s.network ? `↑ ${rate(s.network.up)}` : ""]);
+  const box = $("tiles");
+  while (box.children.length > tiles.length) box.lastChild.remove();
+  tiles.forEach(([name, figure, beside, full], i) => {
+    let tile = box.children[i];
+    if (!tile) {
+      tile = document.createElement("div");
+      tile.className = "tile";
+      tile.innerHTML = "<h2></h2><p><strong><b></b><small></small></strong><span></span></p><div class='meter'><i></i></div>";
+      box.append(tile);
+    }
+    setText(tile.querySelector("h2"), name);
+    const [number, unit] = figure.split(/ (?=[KMG]B)/), strong = tile.querySelector("strong");
+    setText(strong.firstChild, number);
+    setText(strong.lastChild, unit || "");
+    setText(tile.querySelector("span"), beside);
+    show(tile.querySelector(".meter"), full !== undefined);
+    tile.classList.toggle("wide", full === undefined);
+    tile.querySelector("i").style.width = `${Math.min(100, full || 0)}%`;
+  });
 }
 
 function drawPlaying() {
@@ -259,9 +307,10 @@ function frame() {
   let busy = false;
   if (state) {
     const playing = state.screen === "nowplaying";
-    show($("clock"), !playing);
+    show($("clock"), state.screen === "clock");
+    show($("stats"), state.screen === "stats");
     show($("playing"), playing);
-    if (playing) drawPlaying(); else drawClock();
+    if (playing) drawPlaying(); else if (state.screen === "stats") drawStats(); else drawClock();
     if (opening && playing && state.media && state.media.status === "Playing") {
       busy = drawOpening(seconds() - opening.start);
       if (!busy) setOpening(null);
@@ -280,29 +329,64 @@ function resize() {
   fitOpening();
 }
 
+function take(message) {
+  state = message;
+  heard = seconds();
+  show($("playing"), state.screen === "nowplaying");
+  drawPanel(state.media && state.media.panel);
+  setOpening(state.opening);
+  if (state.code) {
+    if ($("codeimage").getAttribute("src") !== state.code.src) $("codeimage").src = state.code.src;
+    setText($("codeaddress"), state.code.address);
+  }
+  show($("code"), !!state.code);
+}
+
+async function preview() {
+  const r = await fetch("/preview.json" + location.search), data = await r.json();
+  if (!r.ok) return;
+  take(data.show);
+  // For the settings page's countdown: how far into the opening this is.
+  const start = heard - (state.opening ? state.opening.age : 0);
+  window.previewTime = () => seconds() - start;
+}
+
+// The computer sends something at least every 10 seconds. A connection can also
+// die without either end noticing, so silence counts as losing it.
+const SILENCE = 25, CHECK_IN = 10;
+const PAGE = Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => n.toString(16).padStart(2, "0")).join("");
+let events = null, tried = 0, lostAt = 0;
+
 function listen() {
-  const events = new EventSource("/events");
-  let late = 0;
-  const lost = () => { show($("offline"), true); };
+  if (events) events.close();
+  tried = seconds();
+  events = new EventSource("/events");
   events.onmessage = (e) => {
-    clearTimeout(late);
-    late = setTimeout(() => { lost(); events.close(); listen(); }, 25000);
+    lostAt = 0;
     show($("offline"), false);
     const before = state && state.version;
-    state = JSON.parse(e.data);
-    heard = seconds();
-    if (before && before !== state.version) return location.reload();   // super13 was updated
-    show($("playing"), state.screen === "nowplaying");
-    drawPanel(state.media && state.media.panel);
-    setOpening(state.opening);
+    const message = JSON.parse(e.data);
+    if (before && before !== message.version) return location.reload();   // super13 was updated
+    take(message);
   };
-  events.onerror = () => {
-    lost();
-    if (events.readyState === EventSource.CLOSED) {
-      clearTimeout(late);
-      setTimeout(listen, 3000);
-    }
-  };
+  events.onopen = () => checkIn(false);     // it may have restarted and forgotten this page
+  events.onerror = () => { lostAt = lostAt || seconds(); };
+}
+
+function watch() {
+  const now = seconds(), quiet = now - Math.max(heard, tried);
+  if (quiet > SILENCE) lostAt = lostAt || now;
+  if (quiet > SILENCE || (events.readyState === EventSource.CLOSED && now - tried > 3)) listen();
+  // A restart takes a few seconds, which isn't worth a message.
+  if (lostAt && now - lostAt > 6) {
+    setText($("tried"), location.host);
+    show($("offline"), true);
+  }
+}
+
+function checkIn(leaving) {
+  fetch("/open", { method: "POST", headers: { "X-Super13": "1" }, keepalive: true,
+                   body: JSON.stringify({ page: PAGE, leaving }) }).catch(() => {});
 }
 
 // Only pages opened securely, or from the device itself, may keep the screen on.
@@ -313,6 +397,7 @@ async function stayAwake() {
 }
 
 document.addEventListener("click", (e) => {
+  if (PREVIEW) return;
   const button = e.target.closest("button");
   if (button) {
     fetch("/control", { method: "POST", headers: { "X-Super13": "1" },
@@ -324,7 +409,12 @@ document.addEventListener("click", (e) => {
   else if (document.documentElement.requestFullscreen)
     document.documentElement.requestFullscreen().catch(() => {});
 });
-document.addEventListener("visibilitychange", stayAwake);
+document.addEventListener("visibilitychange", () => {
+  if (PREVIEW || document.hidden) return;
+  stayAwake();
+  checkIn(false);
+  if (seconds() - heard > 12) listen();     // the phone was asleep
+});
 addEventListener("resize", resize);
 
 // Move everything slightly each minute, so nothing burns in on an OLED screen.
@@ -333,6 +423,13 @@ setInterval(() => {
   $("shift").style.transform = `translate(${step % 5 - 2}px, ${Math.floor(step / 5) % 5 - 2}px)`;
 }, 5000);
 
-stayAwake();
-listen();
+if (PREVIEW) preview();
+else {
+  stayAwake();
+  listen();
+  checkIn(false);
+  setInterval(watch, 1000);
+  setInterval(() => { if (!document.hidden) checkIn(false); }, CHECK_IN * 1000);
+  addEventListener("pagehide", () => checkIn(true));
+}
 frame();

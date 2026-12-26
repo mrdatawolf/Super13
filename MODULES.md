@@ -150,6 +150,10 @@ artwork at a phone's size, or an animation of the whole opening.
 If an installed module doesn't show up, run `super13 module check` with no
 folder. If that's fine, compare `match` with the title your player shows.
 
+Once it's installed, the settings page can preview it too: run
+`super13 settings open` and look under "Easter eggs". That plays the phone
+version as well, with its animation.
+
 ## Sharing
 
 Share the whole folder, for example as a zip file. Before you do:
