@@ -13,7 +13,7 @@ import sys
 from PIL import Image, ImageDraw
 
 from .. import openings, pictures
-from ..openings import SLIDE_TIME, strip_word
+from ..openings import SLIDE_TIME
 from ..sources.media import POLL_TIME
 from .base import MONO_BOLD, SANS_BOLD, Screen, clock_text, font_path, lettering, load_font
 from .transitions import SHOUT_AT, TRANSITIONS
@@ -243,13 +243,13 @@ class NowPlayingScreen(Screen):
         if pos is not None and st["status"] == "Playing":
             pos += now - self._polled_at
 
-        x0, title = 0, st["title"]
+        x0, pattern = 0, None
         if egg and egg["logo"]:
             logo, pw = egg["logo"], egg["panel_width"]
             img.paste(logo, ((pw - logo.width) // 2, (self.height - logo.height) // 2))
             x0 = pw + 2
-            title = strip_word(title, egg["pattern"])
-        self._playing(img, st, title, pos, now, x0)
+            pattern = egg["pattern"]
+        self._playing(img, st, openings.shown_title(st, pattern), pos, now, x0)
         if x0 and self._cards and st["status"] == "Playing":
             until, card = self._cards[-1]
             if now < until + SLIDE_TIME:

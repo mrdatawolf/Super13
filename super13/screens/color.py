@@ -298,7 +298,7 @@ class ColorNowPlaying(ColorScreen):
 
     def _playing(self, now):
         st, egg, img = self.state, self._egg, self.new_image()
-        title, left, logo = st["title"], MARGIN + 6, None
+        pattern, left, logo = None, MARGIN + 6, None
         if egg:
             logo = self._letters(egg["name"], PANEL) if egg["name"] else \
                 self._picture(egg["logo"], PANEL)
@@ -308,8 +308,8 @@ class ColorNowPlaying(ColorScreen):
             img.paste(logo, (x, y))
             self._logo_at = x, y, x + logo.width, y + logo.height
             left = PANEL[0] + 34
-            title = openings.strip_word(
-                title, openings.match_pattern(egg["name"]) if egg["name"] else egg["pattern"])
+            pattern = openings.match_pattern(egg["name"]) if egg["name"] else egg["pattern"]
+        title = openings.shown_title(st, pattern)
         d, wide = ImageDraw.Draw(img), self.width - MARGIN - left
         if self.show_clock:
             d.text((self.width - MARGIN, 26), clock_text(self.twelve), font=self.font(28), fill=DIM,

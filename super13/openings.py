@@ -31,6 +31,45 @@ def strip_word(title, pattern):
     return rest or title
 
 
+VIDEO = re.compile(r"\.(mkv|mp4|m4v|avi|mov|wmv|webm|mpe?g|m2?ts|ogv|flv|divx)$", re.IGNORECASE)
+# Words that only describe the file. Some of them could be part of a name, so
+# those count only with one of the others after them, or for 4K at the end.
+_TAG = (r"(?:(?:480|576|720|1080|1440|2160)[pi]|blu-?ray|b[dr]rip|web-?(?:dl|rip)|web[ ._-]+[hx][ ._]?26[45]"
+        r"|dvd-?rip|hdtv|hdrip|remux|[hx][ ._]?26[45]|hevc|xvid)(?![^\W_])")
+FILE_TAGS = re.compile(
+    r"(?<![^\W_])(?:(?:4k|uhd|hdr|remastered|extended|unrated|proper|repack|imax)[\W_]+)*"
+    rf"(?:{_TAG}.*|(?:4k|uhd|hdr)[\W_]*$)", re.IGNORECASE)
+YEAR = re.compile(r"(?:[ ._-]+|(?=[\[(]))([\[(]?)((?:19|20)\d\d)[\])]?$")
+
+
+def clean_title(title, file):
+    """title without what describes a video file rather than the film:
+    "Highlander 1986.1080p.BluRay" -> "Highlander". Other titles, such as a
+    song's or a web page's, stay as they are."""
+    if not VIDEO.search(file):
+        return title
+    tags = FILE_TAGS.search(title)
+    name = title[:tags.start()].rstrip(" -_.:|,[(") if tags else title
+    # A year on its own may be part of the name, as in Death Race 2000.
+    year = YEAR.search(name)
+    if year and int(year[2]) <= datetime.now().year + 1 and (tags or year[1]):
+        name = name[:year.start()]
+    return name if re.search(r"[^\W_]", name) else title
+
+
+def shown_title(state, pattern=None):
+    """The track's title as displays show it, without the words in pattern if
+    a logo already says them."""
+    title = clean_title(state["title"], state["file"])
+    if not pattern:
+        return title
+    rest = strip_word(title, pattern)
+    if VIDEO.search(state["file"]) and re.fullmatch(r"(19|20)\d\d", rest) \
+            and int(rest) <= datetime.now().year + 1:
+        return YEAR.sub("", title)      # the name says more than the year it came out
+    return rest
+
+
 # Where the name ends and episode numbers or file details begin.
 DETAILS = re.compile(r"\b(s\d{1,2}[ ._-]*e\d{1,3}|season[ ._]\d+|\d{3,4}p|4k|uhd|blu-?ray|web-?dl"
                      r"|webrip|dvdrip|remux)\b.*", re.IGNORECASE)

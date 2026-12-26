@@ -106,7 +106,7 @@ class WebWorker(Worker):
         if playing != self._playing_id:
             self._playing_id = playing
             self._opening = (secrets.token_hex(4), now)
-        title, panel = media["title"], None
+        panel = pattern = None
         if entry:
             panel = {"text": name} if name else self._picture(entry["logo"])
             shown = [self._picture(entry[k]) for k in ("intro", "splash")]
@@ -124,9 +124,8 @@ class WebWorker(Worker):
                 }
                 state["_started"] = self._opening[1]
         if panel:
-            title = openings.strip_word(
-                title, openings.match_pattern(name) if name else entry["pattern"])
-        state["media"] = {"title": title, "status": media["status"], "length": media["length"],
+            pattern = openings.match_pattern(name) if name else entry["pattern"]
+        state["media"] = {"title": openings.shown_title(media, pattern), "status": media["status"], "length": media["length"],
                           "panel": panel}
         state["_position"], state["_at"] = media["position"], polled_at
         return state

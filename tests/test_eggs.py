@@ -7,7 +7,7 @@ from unittest import mock
 from PIL import Image
 
 from super13 import config
-from super13.openings import match_pattern, series_name
+from super13.openings import match_pattern, series_name, shown_title
 from super13.screens import SCREENS, transitions
 from super13.screens.base import lettering
 
@@ -39,6 +39,36 @@ class NameTest(unittest.TestCase):
                 self.assertLess(time.perf_counter() - start, 1)
                 self.assertTrue(img.width <= box[0] and img.height <= box[1])
                 self.assertIsNotNone(img.getbbox())
+
+
+    def test_shown_title(self):
+        for title, want in (
+                ("The Last Samurai 2003.1080p", "The Last Samurai"),
+                ("The Last Samurai (2003) [1080p] [BluRay]", "The Last Samurai"),
+                ("Highlander 1986 REMASTERED 1080p BluRay x264-GRP", "Highlander"),
+                ("Highlander (1986 720p)", "Highlander"), ("Highlander (1986)", "Highlander"),
+                ("Dune 2021 2160p UHD", "Dune"), ("Dune 2021 4K", "Dune"),
+                ("Blade Runner 2049 2017 1080p", "Blade Runner 2049"),
+                ("Blade Runner 2049 1080p WEB-DL", "Blade Runner 2049"),
+                ("1917 2019 1080p", "1917"), ("2012 1080p", "2012"), ("1080p", "1080p"),
+                ("Ahsoka S01E01 Master and Apprentice 1080p WEB h264", "Ahsoka S01E01 Master and Apprentice"),
+                # These may be part of the name.
+                ("Death Race 2000", "Death Race 2000"), ("Fantastic Mr.", "Fantastic Mr."),
+                ("Charlotte's Web", "Charlotte's Web"), ("The Remastered Life", "The Remastered Life"),
+                ("My 4K test", "My 4K test"), ("The 1080 Club", "The 1080 Club")):
+            with self.subTest(title):
+                self.assertEqual(shown_title({"title": title, "file": "a.mkv"}), want)
+        for file in ("", "watch", "a.flac"):        # not a video file: left alone
+            for title in ("Song (1999)", "4K or 1080p: which is better?"):
+                self.assertEqual(shown_title({"title": title, "file": file}), title)
+        # Beside a logo that says the name.
+        for match, title, want in (
+                ("the last samurai", "The Last Samurai 2003.1080p", "The Last Samurai"),
+                ("the last samurai", "The Last Samurai 2003", "The Last Samurai"),
+                ("blade runner", "Blade Runner 2049 2017 1080p", "2049"),
+                ("ahsoka", "Ahsoka S01E01 1080p", "S01E01")):
+            with self.subTest(title, match=match):
+                self.assertEqual(shown_title({"title": title, "file": "a.mkv"}, match_pattern(match)), want)
 
 
 class SequenceTest(unittest.TestCase):
