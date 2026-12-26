@@ -120,7 +120,7 @@ COMMENTS = {
     "intro": "full-screen image shown before the splash, e.g. the franchise's",
     "series_card": "after the splash, letter the show's name and use it in the left panel",
     "name_color": "for the lettered name on color displays, such as \"#ffd60a\"",
-    "transition": "between the full-screen pictures: scroll | rain | lightning | blossoms | kunai | web, or empty for a straight cut",
+    "transition": "between the full-screen pictures: scroll | rain | lightning | blossoms | kunai | web | sand, or empty for a straight cut",
     "shout": "a few words over the first full-screen picture, when there are two",
     "logo": "image for the left panel while playing (super13 g13 convert --size logo)",
     "splash": "full-screen image at the start and while paused (super13 g13 convert --size splash)",

@@ -53,6 +53,12 @@ CROUCHING = (((22, 66, 25), (104, 72, 18), (176, 128, 12), (212, 138, 9)),
 HEADS = ((0, -88, 40), (6, -62, 42))
 HAND = (-126, -92)              # where the web leaves it
 
+SAND_TIME = 5.0         # seconds for dunes to bury one picture and blow off the next
+RISES, CLEARS = (0.06, 0.52), (0.6, 0.95)
+# The dunes, back to front: (starts, height, length, drift, where in its
+# length), the sizes as parts of the display.
+DUNES = ((0, 0.2, 0.95, 0.35, 0.1), (0.12, 0.26, 1.25, 0.5, 0.62), (0.26, 0.3, 1.6, 0.7, 0.35))
+
 # The fighter's limbs, from where the kunai hit: (x, y, thickness) at each
 # joint, on a display 43 pixels high.
 FIGHTER = (((9, -14, 10),),                                     # head
@@ -435,6 +441,75 @@ def web(img, old, new, t):
                 d.line(line, fill=color, width=width)
 
 
+def _smooth(n):
+    n = max(0.0, min(1.0, n))
+    return n * n * (3 - 2 * n)
+
+
+def dune_top(dune, x, t):
+    """Where a dune's surface is at x, as parts of the display from the top left."""
+    starts, high, long, drift, phase = dune
+    up = _smooth((t - RISES[0] - starts * 0.3) / (RISES[1] - RISES[0] - starts * 0.3))
+    u = ((x - drift * t) / long + phase) % 1    # a long slope up, then a short drop
+    shape = _smooth(u / 0.72) if u < 0.72 else 1 - _smooth((u - 0.72) / 0.28)
+    return 1.04 + high - up * (1.12 + high) - high * shape
+
+
+def sand_cleared(y, t):
+    """How far the wind has cleared a row, as a part of the width."""
+    front = -0.28 + 1.5 * max(0.0, min(1.0, (t - CLEARS[0]) / (CLEARS[1] - CLEARS[0]))) ** 1.25
+    return (front + 0.07 * math.sin(y * 9 + t * 14) + 0.045 * math.sin(y * 23 - t * 31)
+            + 0.022 * math.sin(y * 61 + t * 47))
+
+
+def sand_storm(t):
+    """How much is in the air, from 0 to 1."""
+    return _smooth(t / 0.4) * (1 - _smooth((t - 0.72) / 0.26))
+
+
+@functools.lru_cache(maxsize=4)
+def _speckle(width, height, every):
+    """Scattered dots for sand, no two together."""
+    img = Image.new("1", (width, height))
+    img.putdata([(x + 2 * y + (y // 3) % 2) % every == 0 for y in range(height) for x in range(width)])
+    return img
+
+
+def sand(img, old, new, t):
+    """Dunes rise and bury old, then the wind strips them off new."""
+    w, h = img.size
+    if t >= CLEARS[1]:
+        img.paste(new)
+    else:
+        img.paste(old)
+        d = ImageDraw.Draw(img)
+        for i, dune in enumerate(DUNES):
+            line = [(x, round(dune_top(dune, x / w, t) * h)) for x in range(0, w + 2, 2)]
+            if min(y for _, y in line) > h:
+                continue
+            body = Image.new("1", (w, h))
+            ImageDraw.Draw(body).polygon([*line, (w + 2, h + 2), (0, h + 2)], fill=1)
+            img.paste(_speckle(w, h, (5, 4, 3)[i]), (0, 0), body)
+            d.line([(x, y - 1) for x, y in line], fill=0, width=3)
+            d.line(line, fill=1)
+        if t >= CLEARS[0]:
+            clear = Image.new("1", (w, h))
+            c = ImageDraw.Draw(clear)
+            for y in range(h):
+                edge = sand_cleared(y / h, t) * w
+                if edge >= 0:
+                    c.line([(0, y), (edge, y)], fill=1)
+            img.paste(new, (0, 0), clear)
+    d = ImageDraw.Draw(img)
+    rng = random.Random(65)
+    for _ in range(round(70 * sand_storm(t)) if t < 1 else 0):
+        x, y, speed = rng.random(), rng.randrange(h), rng.uniform(0.9, 2.0)
+        left = ((x + t * SAND_TIME * speed) % 1.1 - 0.05) * w
+        long = round(speed * 3)
+        d.line([(left - long - 1, y), (left + 1, y)], fill=0)
+        d.line([(left - long, y), (left, y)], fill=1)
+
+
 # name: (function, seconds)
 TRANSITIONS = {
     "scroll": (scroll, 2.0),
@@ -443,6 +518,7 @@ TRANSITIONS = {
     "blossoms": (blossoms, BLOSSOM_TIME),
     "kunai": (kunai, KUNAI_TIME),
     "web": (web, WEB_TIME),
+    "sand": (sand, SAND_TIME),
 }
 
 # When a module's `shout` appears, as a part of the transition. For any other,

@@ -227,7 +227,8 @@ const CHANGES = { scroll: ["scrolls away", "Scrolling"], rain: ["the rain starts
                   lightning: ["the lightning starts", "Lightning"],
                   blossoms: ["the blossoms fall", "Cherry blossoms"],
                   kunai: ["the kunai is thrown", "Kunai"],
-                  web: ["the hero leaps in", "Web"] };
+                  web: ["the hero leaps in", "Web"],
+                  sand: ["the sandstorm comes", "Sandstorm"] };
 
 function setSteps(o) {
   steps = [];

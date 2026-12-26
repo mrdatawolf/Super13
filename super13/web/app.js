@@ -80,7 +80,7 @@ function drawPanel(art) {
 
 // The transitions drawn on a canvas, each in a file of its own.
 const EFFECTS = { rain: drawRain, lightning: drawLightning, blossoms: drawBlossoms,
-                  kunai: drawKunaiThrow, web: drawWebbing };
+                  kunai: drawKunaiThrow, web: drawWebbing, sand: drawSand };
 
 function setOpening(o) {
   if (opening && o && opening.id === o.id) {

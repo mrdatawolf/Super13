@@ -483,4 +483,43 @@ def _thread(d, line):
     d.line(line, fill=SILK, width=3)
 
 
-EFFECTS = {"scroll": scroll, "rain": rain, "lightning": lightning, "blossoms": blossoms, "kunai": kunai, "web": web}
+# ------------------------------------------------------------------- sand
+
+# Each dune's crest, and its sand from the top down.
+SAND = (((214, 160, 98), (132, 88, 46)), ((232, 176, 106), (156, 100, 48)), ((255, 212, 142), (182, 120, 58)))
+SHADE = (108, 66, 28)       # its ripples
+
+
+def sand(old, new, t):
+    """Dunes rise and bury old, then the wind strips them off new."""
+    w, h = old.size
+    if t >= timing.CLEARS[1]:
+        img = new.copy()
+    else:
+        img = old.copy()
+        d = ImageDraw.Draw(img)
+        for dune, (crest, body) in zip(timing.DUNES, SAND):
+            line = [(x, round(timing.dune_top(dune, x / w, t) * h)) for x in range(0, w + 8, 8)]
+            if min(y for _, y in line) > h:
+                continue
+            d.polygon([*line, (w + 8, h + 8), (0, h + 8)], fill=body)
+            for down in (34, 78, 130, 190, 258):
+                d.line([(x, y + down) for x, y in line], fill=SHADE, width=2)
+            d.line(line, fill=crest, width=3)
+        if t >= timing.CLEARS[0]:
+            edge = [(timing.sand_cleared(y / h, t) * w, y) for y in range(0, h + 6, 6)]
+            clear = Image.new("1", (w, h))
+            ImageDraw.Draw(clear).polygon([(-300, 0), *edge, (-300, h + 6)], fill=1)
+            img.paste(new, (0, 0), clear)
+            d.line(edge, fill=SAND[2][0], width=3)
+    d = ImageDraw.Draw(img)
+    rng = random.Random(65)
+    for _ in range(round(34 * timing.sand_storm(t)) if t < 1 else 0):
+        x, y, speed = rng.random(), rng.randrange(h), rng.uniform(0.7, 1.5)
+        left = ((x + t * timing.SAND_TIME * speed) % 1.15 - 0.08) * w
+        d.line((left - 20 * speed, y, left, y), fill=SAND[2][0], width=2 + (speed > 1.2))
+    return img
+
+
+EFFECTS = {"scroll": scroll, "rain": rain, "lightning": lightning, "blossoms": blossoms, "kunai": kunai, "web": web,
+           "sand": sand}

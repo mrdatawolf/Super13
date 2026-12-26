@@ -41,6 +41,7 @@ DISPLAY_PAGES = {"/": ("index.html", HTML), "/app.js": ("app.js", JS), "/effects
                  "/rain.js": ("rain.js", JS), "/lightning.js": ("lightning.js", JS),
                  "/blossoms.js": ("blossoms.js", JS),
                  "/kunai.js": ("kunai.js", JS), "/webbing.js": ("webbing.js", JS),
+                 "/sand.js": ("sand.js", JS),
                  "/hero-leap.svg": ("hero-leap.svg", "image/svg+xml"),
                  "/hero-shoot.svg": ("hero-shoot.svg", "image/svg+xml"),
                  "/style.css": ("style.css", CSS)}
