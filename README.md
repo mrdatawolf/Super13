@@ -138,6 +138,8 @@ gets all of its own time.
 - `"scroll"`: the first scrolls up off the display, with the second following.
 - `"rain"`: rain washes the first away, then a wipe leaves the second. Phones show it in more
   detail: the picture runs down wet glass, and a wiper clears it.
+- `"lightning"`: bolts strike the first, then a large one from the side leaves the second in a
+  flash. The screen flashes at most twice a second.
 
 `titles` lists names that belong to the franchise even when `match` isn't in
 the title. Pausing shows `splash`. The first matching entry wins, so keep

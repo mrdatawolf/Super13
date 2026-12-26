@@ -77,6 +77,9 @@ function drawPanel(art) {
 
 // ------------------------------------------------------------- opening
 
+// The transitions drawn on a canvas, each in a file of its own.
+const EFFECTS = { rain: drawRain, lightning: drawLightning };
+
 function setOpening(o) {
   if (opening && o && opening.id === o.id) {
     Object.assign(opening, { ends: o.ends, length: o.length, slide: o.slide,
@@ -119,13 +122,13 @@ function drawOpening(t) {
     show(card, i === now || (p >= 0 && i === now + 1));
     card.style.transform = card.style.clipPath = "";
   });
-  const canvas = $("rain");
-  show(canvas, p >= 0 && transition === "rain");
+  const canvas = $("effects"), effect = p >= 0 && EFFECTS[transition];
+  show(canvas, !!effect);
   if (p >= 0 && transition === "scroll") {
     cards[now].style.transform = `translateY(${-p * 105}%)`;
     cards[now + 1].style.transform = `translateY(${(1 - p) * 105}%)`;
-  } else if (p >= 0 && transition === "rain") {
-    drawRain(canvas, cards[now], cards[now + 1], p * length, length);
+  } else if (effect) {
+    effect(canvas, cards[now], cards[now + 1], p * length, length);
   }
 
   const el = cards[last].firstChild, target = $("panel").firstChild;

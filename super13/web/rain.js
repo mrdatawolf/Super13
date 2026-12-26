@@ -8,30 +8,8 @@
 // frames. All sizes here are in the canvas's own pixels.
 
 const WIND = 0.07;              // how far the rain leans, in radians
-const SHARPEST = 2;             // canvas pixels to a CSS pixel, at most
-const TOO_SLOW = 0.034;         // seconds a frame may take before using fewer
 
 let wet = null;                 // what was prepared for the picture being washed
-let sharpness = SHARPEST;
-let pace = { last: 0, frames: 0, total: 0 };
-
-// The same numbers every time, so each drop keeps its place between frames.
-function randoms(seed) {
-  return () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-}
-
-const clamp = (n) => Math.max(0, Math.min(1, n));
-const smooth = (n) => { n = clamp(n); return n * n * (3 - 2 * n); };
-
-function newCanvas(w, h) {
-  const c = document.createElement("canvas");
-  c.width = Math.max(1, Math.round(w));
-  c.height = Math.max(1, Math.round(h));
-  return c;
-}
 
 // The picture or name in card as a canvas, and where it goes. Null until the
 // picture has loaded.
@@ -243,24 +221,8 @@ function drawBlade(g, { x, y, start, angle, reach }) {
 
 // Draw the moment t seconds into the rain, which is length seconds long.
 function drawRain(canvas, before, after, t, length) {
-  const now = performance.now() / 1000, took = now - pace.last;
-  pace.last = now;
-  if (took < 0.5 && sharpness > 1) {
-    pace.total += took;
-    if (++pace.frames === 15) {
-      if (pace.total / 15 > TOO_SLOW) sharpness = 1;
-      pace.frames = pace.total = 0;
-    }
-  }
-  const dpr = Math.min(sharpness, devicePixelRatio || 1);
-  const w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = w;
-    canvas.height = h;
-  }
+  const { g, w, h, dpr } = clearCanvas(canvas);
   if (!wet || wet.card !== before || wet.w !== w || wet.h !== h) wet = prepare(before, w, h, dpr);
-  const g = canvas.getContext("2d");
-  g.clearRect(0, 0, w, h);
   after.style.clipPath = "inset(0 100% 0 0)";
   if (!wet) return;             // the old picture is still loading: leave it up
   show(before, false);          // it's drawn here instead

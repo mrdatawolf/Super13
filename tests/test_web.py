@@ -13,6 +13,7 @@ from unittest import mock
 from PIL import Image
 
 from super13 import cli, config, modules, service, web, workers
+from super13.screens.transitions import TRANSITIONS
 from super13.web import server
 
 
@@ -140,6 +141,14 @@ class WebTest(WebBase):
         self.assertEqual(list(told), [])        # open pages are let go
         w.join(5)
         self.assertFalse(w.is_alive())
+
+    def test_the_pages_know_every_transition(self):
+        folder = os.path.dirname(web.__file__)
+        for name in ("app.js", "setup.js"):
+            with open(os.path.join(folder, name)) as f:
+                script = f.read()
+            for transition in TRANSITIONS:
+                self.assertRegex(script, rf'\b{transition}: |"{transition}"', name)
 
     def test_pages_check_in(self):
         w = self.start()

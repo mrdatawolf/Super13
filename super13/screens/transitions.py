@@ -8,13 +8,20 @@ skipped on a slow display.
 """
 import random
 
-from PIL import ImageDraw
+from PIL import ImageChops, ImageDraw
 
 SCROLL_GAP = 4          # blank rows between the two pictures
 RAIN_TIME = 2.0         # seconds of rain washing the old picture away
 WIPE_TIME = 1.2         # seconds for the wipe that brings in the new one
 RAIN_LANE = 2           # columns washed clean by one falling line
 RAIN_FALL = 0.45        # how much of the rain one line takes to fall
+
+# Lightning. Flashing faster than three times a second can cause seizures, so
+# the strikes are well apart and only the last one lights the whole display.
+STORM_TIME = 2.4
+STRIKES = ((0.1, 0.24), (0.6, 0.76), (1.1, 0.47))   # seconds, and where along the display
+STRIKE_TIME = 0.32      # seconds a bolt can be seen
+CROSSING = (1.6, 1.73)  # when the large bolt from the side sets off and arrives
 
 
 def scroll(img, old, new, t):
@@ -65,8 +72,68 @@ def rain(img, old, new, t):
         d.rectangle([edge - 2, 0, edge - 1, img.height], fill=1)
 
 
+def _bolt(rng, start, end, step, sway):
+    """A jagged line of points from start to end."""
+    (x0, y0), (x1, y1) = start, end
+    n = max(2, round(max(abs(x1 - x0), abs(y1 - y0)) / step))
+    across = abs(x1 - x0) > abs(y1 - y0)
+    points = [start]
+    for i in range(1, n):
+        x, y, off = x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, rng.uniform(-sway, sway)
+        points.append((x, y + off) if across else (x + off, y))
+    return [*points, end]
+
+
+def _draw_bolt(d, points, width):
+    # Dark around it, so it shows up against lit letters.
+    if len(points) > 1:
+        d.line(points, fill=0, width=width + 4)
+        d.line(points, fill=1, width=width)
+
+
+def lightning(img, old, new, t):
+    """Bolts strike old, then a large one from the side leaves new in a flash."""
+    d = ImageDraw.Draw(img)
+    seconds, (w, h) = t * STORM_TIME, img.size
+    leaves, lands = CROSSING
+    rng = random.Random(21)
+    side = _bolt(rng, (0, h * 0.25), (w - 1, h * 0.7), 9, h * 0.2)
+    if seconds >= lands:
+        since = seconds - lands
+        if since < 0.1:
+            img.paste(1, (0, 0, w, h))
+        elif since < 0.2:
+            img.paste(ImageChops.invert(new.convert("L")).convert("1"))
+        else:
+            img.paste(new)
+            if since < 0.36:
+                _draw_bolt(d, side, 1)
+        return
+    img.paste(old)
+    for at, along in STRIKES:
+        x, y = w * along, h * rng.uniform(0.45, 0.7)
+        points = _bolt(rng, (x + rng.uniform(-0.1, 0.1) * w, 0), (x, y), 7, 6)
+        fork = points[len(points) // 2]
+        branch = _bolt(rng, fork, (fork[0] + rng.choice((-1, 1)) * h * 0.35, y), 4, 2)
+        sparks = [(rng.uniform(-60, 60), rng.uniform(-50, 5)) for _ in range(6)]
+        age = seconds - at
+        if not 0 <= age < STRIKE_TIME:
+            continue
+        if age > 0.04:
+            _draw_bolt(d, branch, 1)
+        _draw_bolt(d, points[:max(2, round(len(points) * min(1, age / 0.06)))], 3 if age < 0.2 else 1)
+        for dx, dy in sparks if age > 0.06 else ():
+            sx, sy = x + dx * age, y + dy * age + 160 * age * age
+            d.rectangle([sx - 1, sy - 1, sx + 1, sy + 1], fill=0)
+            d.point([sx, sy], fill=1)
+    if seconds >= leaves:
+        grown = (seconds - leaves) / (lands - leaves)
+        _draw_bolt(d, side[:max(2, round(len(side) * grown))], 3)
+
+
 # name: (function, seconds)
 TRANSITIONS = {
     "scroll": (scroll, 2.0),
     "rain": (rain, RAIN_TIME + WIPE_TIME),
+    "lightning": (lightning, STORM_TIME),
 }

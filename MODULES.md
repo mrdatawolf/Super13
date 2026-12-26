@@ -123,7 +123,7 @@ Everything that can go in `module.toml`:
 | `match` | the name to look for (required) | |
 | `titles` | more names, separated by commas, for shows or films that don't mention the franchise | none |
 | `series_card` | `true` writes the show's or film's name in large letters after the first picture | `false`, but always on for a show with no `splash` |
-| `transition` | from the first picture to the second: `"scroll"`, `"rain"`, or `""` for a straight cut | `""` |
+| `transition` | from the first picture to the second: `"scroll"`, `"rain"`, `"lightning"`, or `""` for a straight cut | `""` |
 | `splash_seconds` | how long each picture gets, from 0 to 60 | 6 |
 | `panel_width` | width of the space on the left, in pixels | 53 |
 
@@ -131,7 +131,7 @@ Shows inherit the last four from their franchise. `series_card` isn't
 inherited by a show that has its own `splash`.
 
 `transition` starts 2 seconds before the first picture's time is up. The scroll
-takes 2 seconds; the rain takes 3.2.
+takes 2 seconds; the rain takes 3.2, and the lightning 2.4.
 
 ## Check your work
 

@@ -180,6 +180,24 @@ class SequenceTest(unittest.TestCase):
         self.assertGreater(lit[0], 5000)
         self.assertLess(lit[-1], 600)       # only the falling lines are left
 
+    def test_lightning_starts_and_ends_with_the_pictures(self):
+        old, new = Image.new("1", SIZE), Image.new("1", SIZE)
+        old.paste(1, (20, 10, 60, 30))
+        new.paste(1, (90, 5, 150, 40))
+        def at(seconds):
+            img = Image.new("1", SIZE)
+            transitions.lightning(img, old, new, seconds / transitions.STORM_TIME)
+            return img.tobytes()
+        self.assertEqual(at(0), old.tobytes())
+        self.assertEqual(at(transitions.STORM_TIME), new.tobytes())
+        self.assertNotEqual(at(0.15), old.tobytes())
+        self.assertEqual(at(0.15), at(0.15))
+
+    def test_lightning_does_not_flash_quickly(self):
+        # More than three flashes in a second can cause seizures.
+        times = [at for at, _ in transitions.STRIKES] + [transitions.CROSSING[1]]
+        self.assertGreaterEqual(min(b - a for a, b in zip(times, times[1:])), 0.45)
+
     def test_unknown_transition_is_a_straight_cut(self):
         with mock.patch("builtins.print") as said:
             s = self.screen(match="ahsoka", intro=self.art["franchise"][0], transition="nope",
