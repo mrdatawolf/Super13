@@ -38,15 +38,19 @@ def _status(worker):
     return "Not found; it will start when it's connected" if worker._last_error else "Starting"
 
 
+# Displays that can be turned on even if they aren't in the config yet.
+OFFERED = {"phone": "web", "arduino": "arduino"}
+
+
 def view(site):
     settings, problems = config.load(site.service.config_path)
     workers = dict(site.service.workers)
     displays = [{"name": name, "type": d["type"], "enabled": d["enabled"], "screen": d["screen"], "idle": d["idle"],
                  "status": _status(workers.get(name))} for name, d in settings["displays"].items()]
-    if "phone" not in settings["displays"] and not any(d["type"] == "web" for d in displays):
-        displays.append({"name": "phone", "type": "web", "enabled": False, "screen": "auto",
-                         "idle": "clock",
-                         "status": "Off"})
+    for name, kind in OFFERED.items():
+        if name not in settings["displays"] and not any(d["type"] == kind for d in displays):
+            displays.append({"name": name, "type": kind, "enabled": False, "screen": "auto",
+                             "idle": "clock", "status": "Off"})
     formats = list(dict.fromkeys([*DATE_FORMATS, settings["clock"]["date_format"]]))
     return {
         "version": __version__, "first_run": settings["first_run"], "problems": problems,
@@ -140,9 +144,9 @@ def _use_phone_page(displays):
 
 def _display(displays, name, options):
     if name not in displays:
-        if name != "phone" or any(d["type"] == "web" for d in displays.values()):
+        if name not in OFFERED or any(d["type"] == OFFERED[name] for d in displays.values()):
             raise Refused(f"There's no display called {name}")
-        displays[name] = {**config.DISPLAY_DEFAULTS, "type": "web"}
+        displays[name] = {**config.DISPLAY_DEFAULTS, "type": OFFERED[name]}
     for key, value in options.items():
         if key == "enabled":
             displays[name][key] = _checked(True, value, key)

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Patrick Moon
 "use strict";
 const $ = (id) => document.getElementById(id);
-const KINDS = { g13: "Logitech G13", web: "Phone or tablet", file: "Picture file" };
+const KINDS = { g13: "Logitech G13", web: "Phone or tablet", arduino: "Arduino screen", file: "Picture file" };
 const SCREENS = { auto: "Automatic", clock: "Clock", nowplaying: "Now playing", stats: "PC stats" };
 const IDLE = { clock: "Clock", stats: "PC stats", both: "Clock and PC stats in turn" };
 let finished = false, hide = 0;

@@ -1,0 +1,276 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Patrick Moon
+"""A color screen shield on an Arduino Uno, running arduino/super13.
+
+The Uno draws blocks of pixels. This sends the parts of the picture that
+changed, packed as described at the top of super13.ino.
+"""
+import array
+import fcntl
+import glob
+import os
+import re
+import select
+import struct
+import termios
+import time
+
+from PIL import Image, ImageChops
+
+from .base import Display
+
+# The Uno's own USB chip. Copies often have one that's also used by many other
+# things, which mustn't be disturbed, so those need `device` in the config.
+UNOS = {("2341", "0043"), ("2341", "0001"), ("2341", "0243"), ("2a03", "0043"), ("2a03", "0001")}
+VERSION = 1
+HELLO = re.compile(rb"S13 (\d+) (\d+) (\d+) (\d+)\n")
+HELLO_TIME = 6.0        # seconds; opening the port restarts the Uno, which takes about 3
+SILENCE = 3.0           # seconds without an answer before giving up
+ASK_AGAIN = 60.0        # seconds before restarting an Uno that has another program
+ACK_BYTES = 64          # how many bytes each "." stands for
+SPARE = 16              # bytes of the Uno's buffer to leave free
+BAND = 16               # rows compared at a time
+BLOCK_ROWS = 48         # the most rows sent in one block
+
+
+def find(root="/sys/class/tty"):
+    """The /dev path of the first Uno, or None."""
+    for path in sorted(glob.glob(os.path.join(glob.escape(root), "ttyACM*"))):
+        usb = os.path.dirname(os.path.realpath(os.path.join(path, "device")))
+        try:
+            ids = tuple(_read(os.path.join(usb, f)) for f in ("idVendor", "idProduct"))
+        except OSError:
+            continue
+        if ids in UNOS:
+            return "/dev/" + os.path.basename(path)
+    return None
+
+
+def _read(path):
+    with open(path) as f:
+        return f.read().strip()
+
+
+def colors(img):
+    """The 16-bit color of each pixel."""
+    r, g, b = (array.array("B", c.tobytes()) for c in img.convert("RGB").split())
+    return [(x & 0xF8) << 8 | (y & 0xFC) << 3 | z >> 3 for x, y, z in zip(r, g, b)]
+
+
+def pack(x, y, w, h, pixels):
+    """The bytes that draw pixels at x, y."""
+    out = bytearray(struct.pack(">4H", x, y, w, h))
+    seen, last, literal = [0] * 64, 0, None     # literal: where the open list of new colors is
+    i, count = 0, len(pixels)
+    while i < count:
+        c = pixels[i]
+        if c == last:
+            start = i
+            while i < count and pixels[i] == c:
+                i += 1
+            run, literal = i - start, None
+            while run:
+                n = min(run, 65536)
+                if n <= 62:
+                    out.append(n - 1)
+                elif n <= 318:
+                    out += bytes((62, n - 63))
+                else:
+                    out.append(63)
+                    out += struct.pack(">H", n - 1)
+                run -= n
+            continue
+        place = ((c >> 8) * 5 + (c & 255) * 11 & 255) >> 2
+        if seen[place] == c:
+            out.append(0x40 | place)
+            literal = None
+        else:
+            seen[place] = c
+            r = (c >> 11) - (last >> 11) + 2 & 31
+            g = (c >> 5 & 63) - (last >> 5 & 63) + 2 & 63
+            b = (c & 31) - (last & 31) + 2 & 31
+            if r < 4 and g < 4 and b < 4:
+                out.append(0x80 | r << 4 | g << 2 | b)
+                literal = None
+            else:
+                if literal is None or out[literal] == 0xFF:
+                    literal = len(out)
+                    out.append(0xC0)
+                else:
+                    out[literal] += 1
+                out += bytes((c >> 8, c & 255))
+        last = c
+        i += 1
+    a = b = 0
+    for v in out:
+        a = a + v & 255
+        b = b + a & 255
+    return b"B" + bytes(out) + bytes((a, b))
+
+
+def changes(old, new):
+    """Boxes that cover every difference between two pictures of one size."""
+    r, g, b = ImageChops.difference(old, new).split()
+    differs = ImageChops.lighter(ImageChops.lighter(r, g), b)
+    boxes = []
+    for top in range(0, new.height, BAND):
+        found = differs.crop((0, top, new.width, min(new.height, top + BAND))).getbbox()
+        if not found:
+            continue
+        box = (found[0], top + found[1], found[2], top + found[3])
+        if boxes:
+            last = boxes[-1]
+            both = (min(last[0], box[0]), last[1], max(last[2], box[2]), box[3])
+            # Join it to the one above, unless that sends much more.
+            if last[3] >= top and both[3] - both[1] <= BLOCK_ROWS \
+                    and _area(both) <= 1.3 * (_area(last) + _area(box)):
+                boxes[-1] = both
+                continue
+        boxes.append(box)
+    return boxes
+
+
+def _area(box):
+    return (box[2] - box[0]) * (box[3] - box[1])
+
+
+class Link:
+    """The serial connection to an Uno. Raises OSError for any trouble."""
+
+    def __init__(self, path):
+        self.fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        try:
+            fcntl.ioctl(self.fd, termios.TIOCEXCL)      # nothing else may use it meanwhile
+            a = termios.tcgetattr(self.fd)
+            a[0] = a[1] = a[3] = 0
+            a[2] = termios.CS8 | termios.CREAD | termios.CLOCAL | termios.HUPCL
+            a[4] = a[5] = termios.B1000000
+            termios.tcsetattr(self.fd, termios.TCSANOW, a)
+            self._restart()
+            self.size, self.room = self._hello()
+        except termios.error as e:
+            self.close()
+            raise OSError(*e.args) from None
+        except BaseException:
+            self.close()
+            raise
+        self.sent = self.used = 0
+
+    def _restart(self):
+        lines = struct.pack("I", termios.TIOCM_DTR | termios.TIOCM_RTS)
+        fcntl.ioctl(self.fd, termios.TIOCMBIC, lines)
+        time.sleep(0.1)
+        termios.tcflush(self.fd, termios.TCIOFLUSH)
+        fcntl.ioctl(self.fd, termios.TIOCMBIS, lines)
+
+    def _hello(self):
+        got, until = b"", time.monotonic() + HELLO_TIME
+        while time.monotonic() < until:
+            got = (got + self._read(0.2))[-400:]
+            found = HELLO.search(got)
+            if found:
+                version, width, height, room = map(int, found.groups())
+                if version != VERSION:
+                    raise NotOurs(f"the Uno has version {version} of the screen program, "
+                                  f"but this needs {VERSION}")
+                return (width, height), room
+        raise NotOurs("the Uno isn't running the Super13 screen program (arduino/super13)")
+
+    def _read(self, wait):
+        if select.select([self.fd], [], [], wait)[0]:
+            try:
+                data = os.read(self.fd, 4096)
+            except BlockingIOError:
+                return b""
+            if not data:
+                raise OSError("the Uno was unplugged")
+            return data
+        return b""
+
+    def send(self, data):
+        """Send one block and wait until it's drawn."""
+        at, heard = 0, time.monotonic()
+        while True:
+            free = self.room - SPARE - (self.sent - self.used)
+            if at < len(data) and free >= min(ACK_BYTES, len(data) - at):
+                try:
+                    n = os.write(self.fd, data[at:at + free])
+                except BlockingIOError:
+                    n = 0
+                at += n
+                self.sent += n
+                free -= n
+            more = at < len(data) and free >= min(ACK_BYTES, len(data) - at)
+            for answer in self._read(0 if more else 0.2):
+                heard = time.monotonic()
+                if answer == ord("."):
+                    self.used += ACK_BYTES
+                elif answer == ord("K"):
+                    return
+                else:
+                    raise OSError("some data was damaged on the way to the Uno")
+            if time.monotonic() - heard > SILENCE:
+                raise OSError("the Uno stopped answering")
+
+    def close(self):
+        if self.fd is not None:
+            fd, self.fd = self.fd, None
+            os.close(fd)
+
+
+class NotOurs(OSError):
+    """There's an Uno, but it can't be used."""
+
+
+class ArduinoDisplay(Display):
+    type = "arduino"
+    size = (480, 320)
+    color = True
+
+    def __init__(self, options):
+        super().__init__(options)
+        self.link = self.path = self._shown = None
+        self._refused = None        # (which device, until when, why)
+
+    def open(self):
+        path = self.options["device"] or find()
+        if not path:
+            raise OSError("no Arduino Uno found")
+        which = path, os.stat(path).st_ctime_ns     # different once it's plugged in again
+        now = time.monotonic()
+        if self._refused and self._refused[0] == which and now < self._refused[1]:
+            raise NotOurs(self._refused[2])
+        try:
+            link = Link(path)
+            if link.size != self.size:
+                link.close()
+                raise NotOurs(f"its screen is {link.size[0]}x{link.size[1]}; "
+                              f"only {self.size[0]}x{self.size[1]} works so far")
+        except NotOurs as e:
+            self._refused = which, now + ASK_AGAIN, str(e)
+            raise
+        self.link, self.path, self._refused = link, path, None
+        self._draw(Image.new("RGB", self.size), None)
+
+    def show(self, img):
+        self._draw(img.convert("RGB"), self._shown)
+
+    def _draw(self, img, old):
+        self._shown = None          # not known until it's all there
+        for left, top, right, bottom in changes(old, img) if old else [(0, 0, *self.size)]:
+            for y in range(top, bottom, BLOCK_ROWS):
+                part = img.crop((left, y, right, min(bottom, y + BLOCK_ROWS)))
+                self.link.send(pack(left, y, *part.size, colors(part)))
+        self._shown = img
+
+    def clear(self):
+        self.show(Image.new("RGB", self.size))
+
+    def close(self):
+        self._shown = None
+        if self.link is not None:
+            link, self.link = self.link, None
+            link.close()
+
+    def where(self):
+        return self.path if self.link else "none"

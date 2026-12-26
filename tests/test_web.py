@@ -243,6 +243,17 @@ class WebTest(WebBase):
             cli.main(["phone", "off"])
             self.assertIs(config.load()[0]["displays"]["phone"]["enabled"], False)
 
+    def test_arduino_command(self):
+        with mock.patch("builtins.print") as said, \
+                mock.patch.object(cli.control, "request", return_value=None):
+            cli.main(["arduino"])
+            self.assertIn("off", said.call_args[0][0])
+            self.assertNotIn("arduino", config.load()[0]["displays"])
+            cli.main(["arduino", "on"])
+            self.assertEqual(config.load()[0]["displays"]["arduino"]["type"], "arduino")
+            cli.main(["arduino", "off"])
+            self.assertIs(config.load()[0]["displays"]["arduino"]["enabled"], False)
+
     def test_settings_command(self):
         def web_table():
             return config.load()[0]["web"]
@@ -303,7 +314,7 @@ class SetupTest(WebBase):
         self.assertEqual(self.ask("GET", "/setup")[0].status, 200)
         told = json.loads(self.ask("GET", "/settings")[1])
         self.assertTrue(told["first_run"])
-        self.assertEqual([d["name"] for d in told["displays"]], ["g13", "phone"])
+        self.assertEqual([d["name"] for d in told["displays"]], ["g13", "phone", "arduino"])
         self.assertEqual(self.post({"displays": {"phone": {"enabled": True}}})[0], 200)
         self.assertEqual(self.post({"done": True})[0], 200)
         s.check_config()

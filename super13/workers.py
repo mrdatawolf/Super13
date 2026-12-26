@@ -6,7 +6,7 @@ import threading
 import time
 
 from .displays import DISPLAYS
-from .screens import AUTO_ORDER, IDLE, SCREENS, idle_screen
+from .screens import AUTO_ORDER, COLOR_SCREENS, IDLE, SCREENS, idle_screen
 from .screens.phonecode import PhoneCodeScreen
 
 MIN_FRAME = 0.04        # never redraw faster than this (25 fps)
@@ -149,7 +149,7 @@ class PictureWorker(Worker):
 
     def show_phone_code(self, host, port, done):
         """Show the phone page's QR code until done() is true."""
-        self._phone_code = PhoneCodeScreen(host, port, self.display.size), done
+        self._phone_code = PhoneCodeScreen(host, port, self.display.size, self.display.color), done
         self._wake.set()
 
     def choose(self, screen):
@@ -175,7 +175,8 @@ class PictureWorker(Worker):
     def _load(self, settings, sources):
         self._clear_on_exit = settings["clear_on_exit"]
         old, self._screens = self._screens, {
-            name: cls(settings, self.display.size, sources) for name, cls in SCREENS.items()}
+            name: cls(settings, self.display.size, sources)
+            for name, cls in (COLOR_SCREENS if self.display.color else SCREENS).items()}
         for s in old.values():
             s.close()
 

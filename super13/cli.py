@@ -104,6 +104,38 @@ def cmd_phone(args):
     return 0
 
 
+def cmd_arduino(args):
+    def switch(settings):
+        from .web.setup import _display
+        ours = [d for d in settings["displays"].values() if d["type"] == "arduino"]
+        if not ours:
+            _display(settings["displays"], "arduino", {})
+            ours = [settings["displays"]["arduino"]]
+        for d in ours:
+            d["enabled"] = args.switch == "on"
+
+    settings = _update(switch) if args.switch else config.load()[0]
+    if not any(d["type"] == "arduino" and d["enabled"] for d in settings["displays"].values()):
+        if args.switch:
+            control.request("reload")
+        print("The Arduino screen is off. Turn it on with: super13 arduino on")
+        return 0
+    if args.switch and control.request("reload") is None:
+        print("It's on, but the service isn't running.")
+        return 0
+    for _ in range(16 if args.switch else 1):       # an Uno takes a few seconds to start
+        status = control.request("status") or ""
+        said = [line for line in status.splitlines() if " type=arduino " in line]
+        if any("device=none" not in line for line in said):
+            print("The Arduino screen is on and connected.")
+            return 0
+        if args.switch:
+            time.sleep(0.5)
+    print("It's on, but no Uno with the Super13 screen program was found. To see why:\n\n"
+          "    journalctl --user -u super13 | grep arduino")
+    return 1
+
+
 def cmd_usb(args):
     def switch(settings):
         from .web.setup import _use_phone_page
@@ -212,6 +244,10 @@ def main(argv=None):
     p = sub.add_parser("phone", help="show the address of the phone page, or turn it on or off")
     p.add_argument("switch", nargs="?", choices=["on", "off"])
     p.set_defaults(func=cmd_phone)
+
+    p = sub.add_parser("arduino", help="use a color screen on an Arduino Uno, or show how that's going")
+    p.add_argument("switch", nargs="?", choices=["on", "off"])
+    p.set_defaults(func=cmd_arduino)
 
     p = sub.add_parser("usb", help="use an Android phone over a USB cable, or show how that's going")
     p.add_argument("switch", nargs="?", choices=["on", "off"])

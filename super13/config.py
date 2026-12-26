@@ -25,7 +25,7 @@ DISPLAY_DEFAULTS = {
     "enabled": True,
     "screen": "auto",          # auto | clock | nowplaying | stats
     "idle": "clock",           # what auto shows when nothing is playing: clock | stats | both
-    "device": "",              # empty = find it (g13); the PNG to write (file); unused (web)
+    "device": "",              # empty = find it (g13, arduino); the PNG to write (file); unused (web)
 }
 
 # One [modules.NAME] table, for changing an easter-egg module without editing
@@ -110,8 +110,8 @@ COMMENTS = {
     "screen": "auto | clock | nowplaying | stats  (auto: now playing while a player is active, else idle)",
     "idle": "clock | stats | both  (both: taking turns)",
     "clear_on_exit": "blank the displays when super13 stops",
-    "type": "g13 | file | web",
-    "device": "empty finds the G13; for file, the PNG to write; not used by web",
+    "type": "g13 | arduino | file | web",
+    "device": "empty finds the G13 or Arduino; for file, the PNG to write; not used by web",
     "player": 'MPRIS player name such as "vlc"; empty means whichever is playing',
     "show_paused": "in auto mode, keep showing a paused player instead of the clock",
     "match": "text to look for in the title or file name (case-insensitive)",

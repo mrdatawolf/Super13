@@ -5,7 +5,8 @@ out of `g13-display`, which did this for the Logitech G13 only.
 Super13 can run several displays at once, each with its own screen.
 
 **Status:** the G13 does everything the original did. There is
-a web page display for phones, and PC stats on both. Other USB LCDs come next.
+a web page display for phones, a color screen on an Arduino Uno, and PC stats on
+all of them. Other USB LCDs come next.
 
 ## Install
 
@@ -77,7 +78,7 @@ enabled = false
 open_page = true
 
 [displays.g13]          # on by default; the name is up to you
-type = "g13"            # g13 | file | web
+type = "g13"            # g13 | arduino | file | web
 enabled = true
 screen = "auto"         # auto | clock | nowplaying | stats
 idle = "clock"          # when nothing is playing: clock | stats | both
@@ -237,13 +238,29 @@ The page then opens by itself whenever the phone is plugged in. `super13 usb`
 says how it's going. USB debugging gives a computer a lot of control over the
 phone, so only allow it for computers you trust.
 
+## Arduino screen
+
+A 480x320 color screen shield on an Arduino Uno can be a display. The Uno first
+needs the program in `arduino/super13`, put there with the Arduino IDE and its
+`MCUFRIEND_kbv` library (which asks to install `Adafruit GFX` too). That replaces
+whatever program the Uno had. Then:
+
+```sh
+super13 arduino on      # or turn it on in the settings page
+```
+
+It's tested with a 3.5" shield that has an ILI9486 chip. A copy of an Uno may not
+be found by itself: set `device` to its port, such as `/dev/ttyUSB0`. The
+transitions between easter-egg pictures aren't animated on it.
+
 ## How it's put together
 
 | Path | Purpose |
 | --- | --- |
 | `super13/service.py` | Starts the displays, config reloading, control commands |
 | `super13/workers.py` | One worker thread per display |
-| `super13/displays/` | Displays the PC draws pictures for: `g13`, `file` |
+| `super13/displays/` | Displays the PC draws pictures for: `g13`, `arduino`, `file` |
+| `arduino/super13/` | The program for the Arduino Uno |
 | `super13/web/` | The web server, the phone display (`web`), and the settings page (`setup`, `eggs`) |
 | `super13/openings.py` | Easter-egg matching and timing, shared by every display |
 | `super13/screens/` | What can be shown; layouts are designed for 160x43 so far |
@@ -257,8 +274,9 @@ phone, so only allow it for computers you trust.
 | `super13/g13tool.py` | `super13 g13 ...` |
 | `super13/vendor/turing/` | LCD drivers from turing-smart-screen-python, not connected yet |
 
-Displays on serial ports should always be set up by hand, never found by
-guessing: other devices, such as radios and Arduinos, use the same ports.
+Displays on serial ports should never be found by guessing: other devices, such
+as radios and 3D printers, use the same ports. The Arduino screen has to be turned
+on first, and then only an Uno's own USB ID counts.
 
 Run the tests with `python3 -m unittest`. They don't touch the G13.
 

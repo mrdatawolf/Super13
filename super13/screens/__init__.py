@@ -4,6 +4,7 @@
 it in SCREENS (and give it a config table in config.DEFAULTS)."""
 from .base import Screen
 from .clock import ClockScreen
+from .color import COLOR_SCREENS
 from .nowplaying import NowPlayingScreen
 from .stats import StatsScreen
 
@@ -23,4 +24,4 @@ def idle_screen(options, now):
     return turns[int(now // IDLE_TURN) % len(turns)]
 
 
-__all__ = ["Screen", "SCREENS", "AUTO_ORDER", "IDLE", "idle_screen"]
+__all__ = ["Screen", "SCREENS", "COLOR_SCREENS", "AUTO_ORDER", "IDLE", "idle_screen"]

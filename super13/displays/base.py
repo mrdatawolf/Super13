@@ -14,6 +14,7 @@ class Display(ABC):
 
     type = ""               # the name used for `type` in the config
     size = (0, 0)           # width, height in pixels
+    color = False           # whether it gets the color screens
 
     def __init__(self, options):
         self.options = options

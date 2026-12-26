@@ -51,8 +51,8 @@ def fit_font(path, text, max_w, max_h, start=40):
     return load_font(path, 7)
 
 
-def lettering(text, box, max_lines=4):
-    """text as a 1-bit image, broken into lines so it's as large as fits box."""
+def lettering(text, box, max_lines=4, mode="1", largest=80):
+    """text as a 1-bit (or, with mode "L", smooth) image, broken into lines so it's as large as fits box."""
     path = font_path(CONDENSED_BLACK, "*Bold*.ttf")
     words = text.split()
     draw = ImageDraw.Draw(Image.new("1", (1, 1)))
@@ -68,14 +68,14 @@ def lettering(text, box, max_lines=4):
 
     best, size = None, 6
     for layout in layouts:      # keep a layout only if it can be larger
-        while size <= 80:
+        while size <= largest:
             m = measure(layout, size)
             if m[3] - m[1] > box[0] or m[4] - m[2] > box[1]:
                 break
             best, size = (layout, m), size + 1
     layout, (font, l, t, r, b) = best or (text, measure(text, 6))
-    img = Image.new("1", (min(r - l, box[0]), min(b - t, box[1])))
-    ImageDraw.Draw(img).multiline_text((-l, -t), layout, font=font, fill=1, spacing=0,
+    img = Image.new(mode, (min(r - l, box[0]), min(b - t, box[1])))
+    ImageDraw.Draw(img).multiline_text((-l, -t), layout, font=font, fill=1 if mode == "1" else 255, spacing=0,
                                        align="center")
     return img
 
