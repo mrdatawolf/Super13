@@ -13,12 +13,14 @@ all of them. Other USB LCDs come next.
 You need Linux 6.19 or later (for the kernel's G13 driver), Python 3.11 or
 later, Pillow, and `python3-gobject` for now playing. SVG artwork also needs
 `python3-cairo` and `librsvg2`. Bazzite and Fedora
-desktops already have the Python packages.
+desktops already have the Python packages. The installer checks all this before
+it changes anything, and says what to install if something is missing.
 
 ```sh
 ./install.sh            # copy to ~/.local/share/super13, link the command,
                         # install the user service (doesn't start it)
 ./install.sh --enable   # also switch from g13-display to super13
+./install.sh --check    # only check this computer; `super13 check` does it later
 ```
 
 The first install or run copies your `g13-display` settings. The old program, its
@@ -283,6 +285,7 @@ pictures have simpler colors, and run at 6 to 15 frames a second.
 | `super13/usb.py` | Connects Android phones over USB with `adb reverse` |
 | `super13/qr.py` | Draws the QR code for the phone's address |
 | `super13/control.py` | The control socket, `$XDG_RUNTIME_DIR/super13.sock` |
+| `super13/checks.py` | `super13 check`: is everything it needs installed? |
 | `super13/moduletool.py` | `super13 module check` and `preview` |
 | `super13/moduleshare.py` | `super13 module export` and `import` |
 | `super13/g13tool.py` | `super13 g13 ...` |

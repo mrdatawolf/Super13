@@ -248,6 +248,11 @@ def _port(text):
     return int(text)
 
 
+def cmd_check(args):
+    from . import checks
+    return checks.run()
+
+
 def cmd_module_check(args):
     from . import moduletool
     return moduletool.check(args.folder)
@@ -321,6 +326,9 @@ def main(argv=None):
     p = sub.add_parser("migrate", help="create the config if there isn't one, with the older "
                                        "g13-display's settings if there are any")
     p.set_defaults(func=cmd_migrate)
+
+    p = sub.add_parser("check", help="see whether this computer has everything super13 can use")
+    p.set_defaults(func=cmd_check)
 
     p = sub.add_parser("module", help="check, preview, export or import easter-egg modules")
     tools = p.add_subparsers(dest="tool", required=True)

@@ -7,6 +7,14 @@ import sys
 
 sys.dont_write_bytecode = True  # keep the folder free of (possibly root-owned) caches
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
-from super13.cli import main  # noqa: E402
 
+if sys.argv[1:] == ["check"]:   # works even when the rest can't
+    from super13.checks import run
+    sys.exit(run())
+try:
+    from super13.cli import main
+except ImportError as e:
+    if (e.name or "").split(".")[0] not in ("PIL", "tomllib"):
+        raise
+    sys.exit("super13: something it needs is missing. To see what, run: super13 check")
 sys.exit(main())
