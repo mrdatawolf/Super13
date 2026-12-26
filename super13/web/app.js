@@ -45,6 +45,7 @@ function artwork(art) {
   if (art.text) {
     const el = document.createElement("div");
     el.className = "name";
+    if (art.color) el.style.color = art.color;
     return el;
   }
   const el = new Image();

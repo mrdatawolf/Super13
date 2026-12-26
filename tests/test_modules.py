@@ -33,7 +33,7 @@ class ModulesTest(unittest.TestCase):
 
     def test_the_planned_layout_gives_the_entries_used_today(self):
         self.make("StarWars", 'match = "star wars"\ntitles = "Andor, Rogue One"\n'
-                  'series_card = true\ntransition = "scroll"\nsplash_seconds = 5\n',
+                  'series_card = true\ntransition = "scroll"\nsplash_seconds = 5\nname_color = "#ffd60a"\n',
                   "franchise", "logo")
         self.make("StarWars/Ahsoka", 'match = "ahsoka"', "splash", "logo")
         self.make("BladeRunner", 'match = "blade runner"\ntransition = "rain"',
@@ -45,11 +45,11 @@ class ModulesTest(unittest.TestCase):
         same = {"panel_width": 53, "shout": ""}
         self.assertEqual(got["star wars"], {
             **same, "match": "star wars", "titles": "Andor, Rogue One", "intro": "",
-            "series_card": True, "transition": "scroll", "splash_seconds": 5,
+            "series_card": True, "transition": "scroll", "splash_seconds": 5, "name_color": "#ffd60a",
             "splash": self.path("StarWars/franchise.png"), "logo": self.path("StarWars/logo.png")})
         self.assertEqual(got["ahsoka"], {
             **same, "match": "ahsoka", "titles": "", "series_card": False,
-            "transition": "scroll", "splash_seconds": 5,
+            "transition": "scroll", "splash_seconds": 5, "name_color": "#ffd60a",
             "intro": self.path("StarWars/franchise.png"),
             "splash": self.path("StarWars/Ahsoka/splash.png"),
             "logo": self.path("StarWars/Ahsoka/logo.png")})
@@ -57,7 +57,7 @@ class ModulesTest(unittest.TestCase):
                               ("blade runner 2049", "BladeRunner/2049")):
             self.assertEqual(got[match], {
                 **same, "match": match, "titles": "", "series_card": False,
-                "transition": "rain", "splash_seconds": 6.0,
+                "transition": "rain", "splash_seconds": 6.0, "name_color": "",
                 "intro": self.path("BladeRunner/franchise.png"),
                 "splash": self.path(folder + "/splash.png"),
                 "logo": self.path(folder + "/logo.png")})
@@ -112,13 +112,13 @@ class ModulesTest(unittest.TestCase):
 
     def test_bad_settings_and_pictures_fall_back(self):
         self.make("A", 'match = "a"\nsplash_seconds = nan\ntransition = "explode"\n'
-                  'command = "rm"\npanel_width = "wide"\nintro = "/etc/passwd"\n'
+                  'command = "rm"\nname_color = "red;x:y"\npanel_width = "wide"\nintro = "/etc/passwd"\n'
                   f'titles = "ok, {"x" * 50}"\n', "splash")
         with open(self.path("A/franchise.png"), "wb") as f:
             f.write(b"not a picture")
         Image.new("1", (5000, 5000)).save(self.path("A/logo.png"))
         got, problems, _ = self.load()
-        self.assertEqual(len(problems), 8, problems)
+        self.assertEqual(len(problems), 9, problems)
         self.assertEqual(got["a"], {**config.EGG_DEFAULTS, "match": "a", "titles": "ok",
                                     "splash": self.path("A/splash.png"),
                                     "logo": self.path("A/splash.png")})

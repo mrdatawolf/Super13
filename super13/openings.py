@@ -78,6 +78,14 @@ MAX_NAME = 40
 MAX_SHOUT = 24
 
 
+COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def name_color(entry):
+    """The color for an entry's lettered name, or "" for the usual one."""
+    return entry["name_color"] if COLOR.fullmatch(entry["name_color"]) else ""
+
+
 def series_name(title, pattern):
     """What's left of title without the franchise, for lettering:
     "Star Wars: Andor S01E02" -> "Andor". None if there's no usable name."""

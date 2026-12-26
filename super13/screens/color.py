@@ -212,7 +212,8 @@ class ColorNowPlaying(ColorScreen):
         shown = [self._picture(p, room if i else first) for i, p in enumerate(paths)]
         shown = [p for p in shown if p]
         if name:
-            shown.append(self._letters(name, (self.width - 40, self.height - 60)))
+            shown.append(self._letters(name, (self.width - 40, self.height - 60),
+                                       openings.name_color(egg) or INK))
         length = TRANSITIONS.get(egg["transition"], (None, 0.0))[1]
         self._change = EFFECTS.get(egg["transition"]), length
         ends = openings.timeline(len(shown), max(0.0, egg["splash_seconds"]), length)
@@ -300,7 +301,7 @@ class ColorNowPlaying(ColorScreen):
         st, egg, img = self.state, self._egg, self.new_image()
         pattern, left, logo = None, MARGIN + 6, None
         if egg:
-            logo = self._letters(egg["name"], PANEL) if egg["name"] else \
+            logo = self._letters(egg["name"], PANEL, openings.name_color(egg) or INK) if egg["name"] else \
                 self._picture(egg["logo"], PANEL)
         self._logo_at = None
         if logo:

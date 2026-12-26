@@ -202,7 +202,8 @@ class WebTest(WebBase):
         Image.new("1", (160, 43), 1).save(png)
         self.start({"match": "show", "intro": svg, "splash": png, "logo": bad,
                     "transition": "rain", "splash_seconds": 6.0},
-                   {"match": "films", "titles": "One", "splash": svg, "series_card": True})
+                   {"match": "films", "titles": "One", "splash": svg, "series_card": True},
+                   {"match": "gold", "titles": "Two", "splash": svg, "series_card": True, "name_color": "#ffd60a"})
         self.media.state = track("Show S01E01")
         m = next(x for x in self.messages() if x["opening"])
         o = m["opening"]
@@ -219,6 +220,10 @@ class WebTest(WebBase):
         m = next(x for x in self.messages() if x["opening"]["cards"][-1].get("text") == "ONE")
         self.assertEqual((m["media"]["title"], m["media"]["panel"]), ("S01E01", {"text": "ONE"}))
         self.assertNotEqual(m["opening"]["id"], o["id"])
+        self.media.state = track("Two S01E01")
+        m = next(x for x in self.messages() if x["opening"]["cards"][-1].get("text") == "TWO")
+        self.assertEqual(m["media"]["panel"], {"text": "TWO", "color": "#ffd60a"})
+        self.assertEqual(m["opening"]["cards"][-1], m["media"]["panel"])
 
     def test_page_version_changes_with_any_page_file(self):
         def write(name, text):

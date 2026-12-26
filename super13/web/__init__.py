@@ -108,9 +108,12 @@ class WebWorker(Worker):
             self._opening = (secrets.token_hex(4), now)
         panel = pattern = None
         if entry:
-            panel = {"text": name} if name else self._picture(entry["logo"])
+            letters = {"text": name} if name else None
+            if name and openings.name_color(entry):
+                letters["color"] = openings.name_color(entry)
+            panel = letters or self._picture(entry["logo"])
             shown = [self._picture(entry[k]) for k in ("intro", "splash")]
-            shown = [p for p in shown if p] + ([{"text": name}] if name else [])
+            shown = [p for p in shown if p] + ([letters] if name else [])
             if shown:
                 seconds = max(0.0, entry["splash_seconds"])
                 _, length = TRANSITIONS.get(entry["transition"], (None, 0.0))
