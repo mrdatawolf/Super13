@@ -11,7 +11,7 @@ import sys
 import threading
 import time
 
-from . import config, control, modules
+from . import __version__, config, control, modules
 from .displays import DISPLAYS
 from .screens import AUTO_ORDER, SCREENS
 from .sources import Sources
@@ -229,7 +229,7 @@ class Service:
             return "error empty command"
         cmd, rest = parts[0], parts[1:]
         if cmd == "status" and not rest:
-            return "\n".join(["ok", *(w.status() for w in self.workers.values())])
+            return "\n".join(["ok", f"super13 {__version__}", *(w.status() for w in self.workers.values())])
         if cmd == "screen" and len(rest) in (1, 2):
             name = rest[0]
             if name != "auto" and name not in SCREENS:
@@ -261,6 +261,7 @@ def run(config_path=config.CONFIG_PATH, screen=None, sock_path=None):
     if sock:
         sel.register(sock, selectors.EVENT_READ)
     service = None
+    log(f"version {__version__}")
     try:
         service = Service(config_path, screen)
         while True:

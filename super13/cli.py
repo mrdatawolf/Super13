@@ -6,7 +6,7 @@ import os
 import signal
 import sys
 
-from . import config, control
+from . import __version__, config, control
 from .screens import SCREENS
 
 SCREEN_NAMES = ["auto", *SCREENS]
@@ -87,6 +87,7 @@ def main(argv=None):
         return g13tool.main(argv[1:])
 
     ap = argparse.ArgumentParser(prog="super13", description="Screens for small displays")
+    ap.add_argument("--version", action="version", version=f"super13 {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("run", help="run the service")

@@ -34,7 +34,8 @@ To try it from the repo without installing, stop any running service and use
 ## Use
 
 ```sh
-super13 status                    # what each display is doing
+super13 status                    # the running version, and what each display is doing
+super13 --version                 # the installed version, from VERSION.txt
 super13 screen clock              # on every display, until the config changes
 super13 screen nowplaying g13     # on one display
 super13 screen auto --save        # also save it

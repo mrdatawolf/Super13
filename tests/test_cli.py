@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import super13
 from super13 import cli, config, service
 
 
@@ -19,3 +20,15 @@ class FirstRunTest(unittest.TestCase):
                 cli.main(["run", "--no-socket"])
             run.assert_called_once()
             self.assertEqual(config.load(new)[0]["nowplaying"]["eggs"][0]["match"], "ahsoka")
+
+
+class VersionTest(unittest.TestCase):
+    def test_version_comes_from_the_file(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "VERSION.txt")) as f:
+            version = f.read().strip()
+        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
+        self.assertEqual(super13.__version__, version)
+        with mock.patch("sys.stdout") as out, self.assertRaises(SystemExit):
+            cli.main(["--version"])
+        self.assertIn(version, "".join(c.args[0] for c in out.write.call_args_list))

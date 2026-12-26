@@ -3,7 +3,7 @@
 """The control socket, $XDG_RUNTIME_DIR/super13.sock.
 
 One-line commands:
-    status                  -> ok, then one line per display
+    status                  -> ok, the version, then one line per display
     screen NAME [DISPLAY]   -> show NAME (or "auto") until the config changes,
                                on every display unless one is given
     reload                  -> re-read the config now
