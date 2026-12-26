@@ -136,7 +136,8 @@ starts two seconds before `splash_seconds` is up, and the second picture still
 gets all of its own time.
 
 - `"scroll"`: the first scrolls up off the display, with the second following.
-- `"rain"`: falling lines wash the first away, then a wipe leaves the second.
+- `"rain"`: rain washes the first away, then a wipe leaves the second. Phones show it in more
+  detail: the picture runs down wet glass, and a wiper clears it.
 
 `titles` lists names that belong to the franchise even when `match` isn't in
 the title. Pausing shows `splash`. The first matching entry wins, so keep

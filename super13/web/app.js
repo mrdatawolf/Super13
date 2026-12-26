@@ -150,62 +150,6 @@ function drawOpening(t) {
   return true;
 }
 
-// The same numbers every time, so each line keeps its place between frames.
-function randoms(seed) {
-  return () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-}
-
-// Falling lines wash the old picture away, then a wipe leaves the new one.
-function drawRain(canvas, before, after, t, length) {
-  const w = innerWidth, h = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
-  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-  }
-  const g = canvas.getContext("2d");
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, w, h);
-  const washing = length * 0.625, wiping = length - washing;
-  const lane = Math.max(3, w / 160), rain = randoms(49), drops = randoms(13);
-  const line = (x, y, long, width, alpha) => {
-    const fade = g.createLinearGradient(0, y - long, 0, y);
-    fade.addColorStop(0, "rgba(140, 200, 255, 0)");
-    fade.addColorStop(1, `rgba(190, 225, 255, ${alpha})`);
-    g.fillStyle = fade;
-    g.fillRect(x, y - long, width, long);
-  };
-  show(before, t < washing);
-  after.style.clipPath = "inset(0 100% 0 0)";
-  if (t < washing) {
-    for (let x = 0; x < w; x += lane) {
-      const start = rain() * 0.55, long = h * (0.15 + rain() * 0.2);
-      const fallen = (t / washing - start) / 0.45;
-      if (fallen <= 0) continue;
-      const head = fallen * (h + long);
-      g.fillStyle = "#000";
-      g.fillRect(x - 0.5, 0, lane + 1, head);
-      line(x + lane / 3, head, long, Math.max(1, lane / 4), 0.95);
-    }
-  }
-  const edge = (t - washing) / wiping * w;
-  for (let i = 0; i < 70; i++) {
-    const x = drops() * w, long = h * (0.08 + drops() * 0.14);
-    const speed = h * (0.8 + drops() * 0.5), wait = drops() * washing / 2;
-    if (t > wait && x > edge) line(x, ((t - wait) * speed) % (h + long), long, 1.5, 0.6);
-  }
-  if (edge > 0) {
-    after.style.clipPath = `inset(0 ${Math.max(0, 100 - edge / w * 100)}% 0 0)`;
-    g.shadowColor = "#ffb454";
-    g.shadowBlur = 24;
-    g.fillStyle = "#ffe2b8";
-    g.fillRect(edge - 2, -30, 4, h + 60);
-    g.shadowBlur = 0;
-  }
-}
-
 // ------------------------------------------------------------- the rest
 
 function clockText(withSeconds) {

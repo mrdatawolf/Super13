@@ -1,6 +1,7 @@
 import http.client
 import io
 import json
+import re
 import os
 import socket
 import tempfile
@@ -92,8 +93,10 @@ class WebBase(unittest.TestCase):
 class WebTest(WebBase):
     def test_only_known_paths_and_local_names(self):
         self.start()
-        r, _ = self.ask("GET", "/")
+        r, page = self.ask("GET", "/")
         self.assertEqual(r.status, 200)
+        for path in re.findall(r'(?:script src|stylesheet" href)="(.*?)"', page.decode()):
+            self.assertEqual(self.ask("GET", path)[0].status, 200, path)
         self.assertIn("default-src 'none'", r.getheader("Content-Security-Policy"))
         for path in ("/../config.toml", "/index.html", "/__init__.py", "/setup.py", "/art/",
                      "/art/../app.js", "/%2e%2e/config.toml"):
