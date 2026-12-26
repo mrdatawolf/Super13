@@ -141,6 +141,7 @@ gets all of its own time.
 - `"lightning"`: bolts strike the first, then a large one from the side leaves the second in a
   flash. The screen flashes at most twice a second.
 - `"blossoms"`: cherry blossoms drift past, and the second appears behind them.
+- `"kunai"`: a kunai on a chain flies across, then drags a fighter back, wiping in the second.
 
 `titles` lists names that belong to the franchise even when `match` isn't in
 the title. Pausing shows `splash`. The first matching entry wins, so keep

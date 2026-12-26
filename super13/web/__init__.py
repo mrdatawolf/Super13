@@ -16,7 +16,7 @@ from datetime import datetime
 
 from .. import __version__, openings, pictures, qr
 from ..screens import idle_screen
-from ..screens.transitions import TRANSITIONS
+from ..screens.transitions import SHOUT_AT, TRANSITIONS
 from ..sources.media import POLL_TIME
 from ..sources.stats import degrees
 from ..workers import WORKERS, Worker, log
@@ -25,6 +25,20 @@ GONE = 25.0             # a page that hasn't checked in for this long isn't open
 MAX_PAGES = 40
 SEEK = 1.5              # a position this many seconds off means someone skipped
 ART_SIZE = (1600, 1600)
+
+
+def page_version(folder=os.path.dirname(os.path.abspath(__file__))):
+    """Changes with the page's files as well as with super13's version, so that
+    a page left open on a phone reloads after any update."""
+    digest = hashlib.sha256()
+    for name in sorted(os.listdir(folder)):
+        if name.endswith((".html", ".css", ".js")):
+            with open(os.path.join(folder, name), "rb") as f:
+                digest.update(name.encode() + b"\0" + f.read())
+    return f"{__version__}-{digest.hexdigest()[:12]}"
+
+
+PAGE_VERSION = page_version()
 
 
 class WebWorker(Worker):
@@ -76,7 +90,7 @@ class WebWorker(Worker):
         screen = self.mode if self.mode != "auto" else "nowplaying" if active \
             else idle_screen(self.options, now)
         state = {
-            "version": __version__,
+            "version": PAGE_VERSION,
             "screen": screen,
             "clock": {"twelve_hour": c["twelve_hour"], "seconds": c["seconds"],
                       "date": datetime.now().strftime(c["date_format"]) if c["date"] else ""},
@@ -104,6 +118,8 @@ class WebWorker(Worker):
                     "id": self._opening[0], "cards": shown,
                     "ends": openings.timeline(len(shown), seconds, length),
                     "transition": entry["transition"] if length else "",
+                    "shout": entry["shout"] if len(shown) > 1 else "",
+                    "shout_at": SHOUT_AT.get(entry["transition"], -1),
                     "length": length, "slide": openings.SLIDE_TIME if panel else 0,
                 }
                 state["_started"] = self._opening[1]

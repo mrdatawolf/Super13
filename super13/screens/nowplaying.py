@@ -16,7 +16,7 @@ from .. import openings, pictures
 from ..openings import SLIDE_TIME, strip_word
 from ..sources.media import POLL_TIME
 from .base import MONO_BOLD, SANS_BOLD, Screen, clock_text, font_path, lettering, load_font
-from .transitions import TRANSITIONS
+from .transitions import SHOUT_AT, TRANSITIONS
 
 SCROLL_GAP = 30       # pixels between the end of the title and its repeat
 SCROLL_SPEED = 16     # pixels per second
@@ -82,6 +82,7 @@ class NowPlayingScreen(Screen):
             self.eggs.append({
                 **openings.prepare(e),
                 "transition": TRANSITIONS.get(e["transition"]),
+                "shout": e["shout"], "shout_at": SHOUT_AT.get(e["transition"]),
                 "intro": load_egg_image(e["intro"], (self.width, self.height), "intro", size),
                 "logo": load_egg_image(e["logo"], (pw, self.height), "logo", size),
                 "splash": load_egg_image(e["splash"], (self.width, self.height), "splash", size),
@@ -95,6 +96,7 @@ class NowPlayingScreen(Screen):
         self._title_start = 0.0
         self._playing_id = None     # what the cards were last shown for
         self._cards = []            # (until, image): full-screen pictures to show
+        self._shouting = None       # (from, image): the module's words, on the first card
         self._next_card = None      # when the current card ends
         self._animating = False
         self._scrolling = False
@@ -148,7 +150,7 @@ class NowPlayingScreen(Screen):
                 "pattern": openings.match_pattern(name)}
 
     def _start_cards(self, egg, now):
-        self._cards = []
+        self._cards, self._shouting = [], None
         shown = [egg[k] for k in ("intro", "splash", "card") if egg and egg.get(k)]
         if not shown:
             return
@@ -159,6 +161,27 @@ class NowPlayingScreen(Screen):
             full.paste(picture, ((self.width - picture.width) // 2,
                                  (self.height - picture.height) // 2))
             self._cards.append((now + end, full))
+        if egg["shout"] and len(shown) > 1:
+            until, picture = self._cards[0]
+            length = egg["transition"][1] if egg["transition"] else 0.0
+            if egg["shout_at"] is None:     # no room for both: the words take over halfway
+                self._shouting = (until - length + now) / 2, self._shout(None, egg["shout"])
+            else:
+                self._shouting = (until - length * (1 - egg["shout_at"]),
+                                  self._shout(picture, egg["shout"]))
+
+    def _shout(self, picture, words):
+        """picture with words over the bottom of it, or words alone."""
+        if picture is None:
+            out, words = self.new_image(), lettering(words, (self.width - 8, self.height - 6))
+            out.paste(words, ((self.width - words.width) // 2, (self.height - words.height) // 2))
+            return out
+        words = lettering(words, (self.width - 8, round(self.height * 0.35)), max_lines=1)
+        out = picture.copy()
+        x, y = (self.width - words.width) // 2, self.height - words.height - 1
+        out.paste(0, (0, y - 4, self.width, self.height))
+        out.paste(words, (x, y))
+        return out
 
     def render(self, now):
         self._poll(now)
@@ -191,6 +214,9 @@ class NowPlayingScreen(Screen):
             splash = None if card is None else self._cards[card][1]
         if card is not None:
             self._next_card = self._cards[card][0]
+            shout_from, shouting = self._shouting if card == 0 and self._shouting else (None, None)
+            if shouting and now >= shout_from:
+                splash, shout_from = shouting, None
             if egg["transition"] and card + 1 < len(self._cards):
                 draw, length = egg["transition"]
                 t = 1 - (self._next_card - now) / length
@@ -200,6 +226,8 @@ class NowPlayingScreen(Screen):
                     self._title_start = max(self._title_start, now)
                     return img
                 self._next_card -= length
+            if shout_from is not None:
+                self._next_card = min(self._next_card, shout_from)
         if splash:
             img.paste(splash, ((self.width - splash.width) // 2, (self.height - splash.height) // 2))
             if st["status"] == "Paused":

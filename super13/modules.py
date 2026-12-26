@@ -27,12 +27,12 @@ import os
 import tomllib
 
 from . import config, pictures
-from .openings import MAX_NAME, normalize
+from .openings import MAX_NAME, MAX_SHOUT, normalize
 from .screens.transitions import TRANSITIONS
 
 FILE = "module.toml"
 PICTURES = ("franchise", "splash", "logo")
-INHERITED = ("series_card", "transition", "splash_seconds", "panel_width")
+INHERITED = ("series_card", "transition", "shout", "splash_seconds", "panel_width")
 OWN = ("match", "titles")
 
 Found = collections.namedtuple("Found", "depth label path entry")
@@ -151,6 +151,10 @@ def _load(path, label, parent, depth, found, problems, choices):
     if s["transition"] and s["transition"] not in TRANSITIONS:
         problem(f"unknown transition {s['transition']!r} (choose from: {', '.join(TRANSITIONS)})")
         s["transition"] = base["transition"]
+    s["shout"] = " ".join(s["shout"].split())
+    if len(s["shout"]) > MAX_SHOUT or not s["shout"].isprintable():
+        problem(f"shout should be up to {MAX_SHOUT} letters; ignored")
+        s["shout"] = base["shout"]
     names = [n.strip() for n in s["titles"].split(",") if n.strip()]
     for n in names:
         if len(n) > MAX_NAME:
@@ -177,6 +181,7 @@ def _load(path, label, parent, depth, found, problems, choices):
         "logo": art["logo"] or splash or franchise,
         "series_card": letter,
         "transition": s["transition"],
+        "shout": s["shout"],
         "splash_seconds": s["splash_seconds"],
         "panel_width": s["panel_width"],
     }))

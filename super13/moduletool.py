@@ -46,6 +46,8 @@ def check(folder=None):
             print(f"    {'name':10} lettered after the first picture")
         print(f"    {'timing':10} {e['splash_seconds']:g} seconds each, "
               f"{e['transition'] or 'straight cut'}")
+        if e["shout"]:
+            print(f"    {'shout':10} {e['shout']}")
         if not e["splash"]:
             notes.append(f"{f.label}: has no pictures, so only the name is shown")
         for name in modules.PICTURES:

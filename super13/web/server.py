@@ -40,6 +40,7 @@ HTML, JS, CSS = (f"text/{kind}; charset=utf-8" for kind in ("html", "javascript"
 DISPLAY_PAGES = {"/": ("index.html", HTML), "/app.js": ("app.js", JS), "/effects.js": ("effects.js", JS),
                  "/rain.js": ("rain.js", JS), "/lightning.js": ("lightning.js", JS),
                  "/blossoms.js": ("blossoms.js", JS),
+                 "/kunai.js": ("kunai.js", JS),
                  "/style.css": ("style.css", CSS)}
 SETUP_PAGES = {"/setup": ("setup.html", HTML), "/setup.js": ("setup.js", JS),
                "/setup.css": ("setup.css", CSS)}

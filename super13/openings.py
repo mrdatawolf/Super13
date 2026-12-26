@@ -36,6 +36,7 @@ DETAILS = re.compile(r"\b(s\d{1,2}[ ._-]*e\d{1,3}|season[ ._]\d+|\d{3,4}p|4k|uhd
                      r"|webrip|dvdrip|remux)\b.*", re.IGNORECASE)
 EPISODE = re.compile(r"^episode[ ._]+([ivx]+|\d+)\b[\W_]*(?=\w)", re.IGNORECASE)
 MAX_NAME = 40
+MAX_SHOUT = 24
 
 
 def series_name(title, pattern):

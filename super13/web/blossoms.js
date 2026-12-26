@@ -133,10 +133,6 @@ function drawPetal(g, sprite, x, y, size, turn, tumble, alpha) {
   g.restore();
 }
 
-function setMask(card, value) {
-  card.style.webkitMaskImage = card.style.maskImage = value;
-}
-
 // Draw the moment t seconds into the blossoms, which are length seconds long.
 function drawBlossoms(canvas, before, after, t, length) {
   const { g, w, h, dpr } = clearCanvas(canvas), p = clamp(t / length);

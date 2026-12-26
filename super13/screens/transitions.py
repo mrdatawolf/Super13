@@ -28,6 +28,17 @@ CROSSING = (1.6, 1.73)  # when the large bolt from the side sets off and arrives
 BLOSSOM_TIME = 4.0      # seconds of blossoms
 BREEZE_EDGE = 50        # columns over which one picture thins out into the other
 
+KUNAI_TIME = 3.4        # seconds for the throw and the pull
+THROW = (0.05, 0.2)     # when the kunai sets off and hits, as parts of that
+PULL = (0.46, 0.87)     # when the fighter is dragged back
+
+# The fighter's limbs, from where the kunai hit: (x, y, thickness) at each
+# joint, on a display 43 pixels high.
+FIGHTER = (((9, -14, 10),),                                     # head
+           ((2, -2, 7), (4, 5, 7), (8, 10, 6)),                 # body
+           ((9, 10, 5), (18, 12, 4), (27, 8, 3)),               # legs
+           ((8, 11, 5), (15, 18, 4), (25, 18, 3)))
+
 
 def scroll(img, old, new, t):
     """old moves up off the top with new following from below."""
@@ -206,10 +217,75 @@ def blossoms(img, old, new, t):
         img.paste(1, at, shape)
 
 
+def _draw_fighter(d, x, y):
+    """The fighter being dragged: lit, with a dark edge and mask."""
+    for grow, color in ((2, 0), (0, 1)):
+        for limb in FIGHTER:
+            for (ax, ay, a), (bx, by, b) in zip(limb, limb[1:] or limb):
+                for i in range(9):
+                    r = (a + (b - a) * i / 8 + grow) / 2
+                    cx, cy = x + ax + (bx - ax) * i / 8, y + ay + (by - ay) * i / 8
+                    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=color)
+    d.line([(x + 4, y - 14), (x + 9, y - 17)], fill=0, width=2)     # eyes
+    d.line([(x + 3, y - 2), (x + 6, y + 4), (x + 10, y + 9)], fill=0)   # an arm at the side
+
+
+def _draw_chain(d, x, y, slack, t):
+    """A chain from the left edge to x."""
+    for i in range(max(0, round(x))):
+        far = x - i
+        cy = round(y + slack * math.sin(far / 9 - t * 60) * min(1, far / 14))
+        d.line([(i, cy - 2), (i, cy + 2)], fill=0)
+        link = round(far) % 6
+        if link < 4:
+            d.point([(i, cy - 1), (i, cy + 1)] if link in (1, 2) else (i, cy), fill=1)
+        else:
+            d.point((i, cy), fill=1)
+
+
+def kunai(img, old, new, t):
+    """A kunai on a chain flies across old, then drags a fighter back over it,
+    leaving new behind them."""
+    w, h = img.size
+    img.paste(old)
+    d = ImageDraw.Draw(img)
+    y = h // 2 - 1
+    if t >= PULL[1]:
+        img.paste(new)
+    elif t >= PULL[0]:
+        age = (t - PULL[0]) / (PULL[1] - PULL[0])
+        x = w + 6 - (w + 46) * (0.5 * age + 0.5 * age * age)
+        edge = max(0, min(w, round(x + 13)))
+        if edge < w:
+            img.paste(new.crop((edge, 0, w, h)), (edge, 0))
+        rng = random.Random(int(t * 45))
+        for row in range(h):            # a ragged, burning edge
+            reach = rng.randrange(1, 7)
+            d.line([(edge - 2, row), (edge + reach, row)], fill=0)
+            if rng.random() < 0.6:
+                d.point((edge + reach + rng.randrange(5), row), fill=1)
+        bob = round(math.sin(age * 12))
+        _draw_fighter(d, round(x), y + bob)
+        _draw_chain(d, x - 3, y + bob, 0, t)
+    elif t >= THROW[0]:
+        age = (t - THROW[0]) / (THROW[1] - THROW[0])
+        x = min(w + 20, (w + 20) * age)
+        _draw_chain(d, x - 17, y, 2 if age < 1.1 else 0, t)
+        for grow, color in ((2, 0), (0, 1)):
+            d.line([(x - 18, y), (x - 9, y)], fill=color, width=3 + grow)
+            d.polygon([(x - 11 - grow, y), (x - 8, y - 4 - grow), (x + grow * 2, y),
+                       (x - 8, y + 4 + grow)], fill=color)
+
+
 # name: (function, seconds)
 TRANSITIONS = {
     "scroll": (scroll, 2.0),
     "rain": (rain, RAIN_TIME + WIPE_TIME),
     "lightning": (lightning, STORM_TIME),
     "blossoms": (blossoms, BLOSSOM_TIME),
+    "kunai": (kunai, KUNAI_TIME),
 }
+
+# When a module's `shout` appears, as a part of the transition. For any other,
+# it's there with the first picture, before that.
+SHOUT_AT = {"kunai": THROW[1]}

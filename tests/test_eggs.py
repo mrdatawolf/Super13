@@ -184,7 +184,7 @@ class SequenceTest(unittest.TestCase):
         old, new = Image.new("1", SIZE), Image.new("1", SIZE)
         old.paste(1, (20, 10, 60, 30))
         new.paste(1, (90, 5, 150, 40))
-        for name in ("lightning", "blossoms"):
+        for name in ("lightning", "blossoms", "kunai"):
             def at(t):
                 img = Image.new("1", SIZE)
                 transitions.TRANSITIONS[name][0](img, old, new, t)
@@ -194,6 +194,17 @@ class SequenceTest(unittest.TestCase):
                 self.assertEqual(at(1), new.tobytes())
                 self.assertNotIn(at(0.5), (old.tobytes(), new.tobytes()))
                 self.assertEqual(at(0.5), at(0.5))
+
+    def test_shout_is_part_of_the_first_picture(self):
+        art = {"intro": self.art["franchise"][0], "splash": self.art["series"][0]}
+        for transition, before, during in (("kunai", True, False), ("scroll", False, False)):
+            with self.subTest(transition):
+                plain = self.screen(match="show", transition=transition, **art)
+                loud = self.screen(match="show", transition=transition, shout="HEY", **art)
+                self.play("Show")
+                same = [plain.render(t).tobytes() == loud.render(t).tobytes()
+                        for t in (20, 21.9, 22.1, 25.2, 29.9)]
+                self.assertEqual(same, [True, True, before, during, True])
 
     def test_lightning_does_not_flash_quickly(self):
         # More than three flashes in a second can cause seizures.

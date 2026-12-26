@@ -14,8 +14,18 @@ let wet = null;                 // what was prepared for the picture being washe
 // The picture or name in card as a canvas, and where it goes. Null until the
 // picture has loaded.
 function copyCard(card, dpr) {
-  const el = card.firstChild, r = el.getBoundingClientRect();
-  if (!r.width || (el.tagName === "IMG" && !(el.complete && el.naturalWidth))) return null;
+  const parts = [...card.children].map((el) => ({ el, r: el.getBoundingClientRect() })).filter(({ r }) => r.width);
+  const el = card.firstChild;
+  if (!parts.length || (el.tagName === "IMG" && !(el.complete && el.naturalWidth))) return null;
+  const left = Math.min(...parts.map(({ r }) => r.left)), top = Math.min(...parts.map(({ r }) => r.top));
+  const c = newCanvas((Math.max(...parts.map(({ r }) => r.right)) - left) * dpr,
+                      (Math.max(...parts.map(({ r }) => r.bottom)) - top) * dpr);
+  for (const { el, r } of parts)
+    c.getContext("2d").drawImage(copyElement(el, r, dpr), Math.round((r.left - left) * dpr), Math.round((r.top - top) * dpr));
+  return { picture: c, x: Math.round(left * dpr), y: Math.round(top * dpr) };
+}
+
+function copyElement(el, r, dpr) {
   const c = newCanvas(r.width * dpr, r.height * dpr), g = c.getContext("2d");
   if (el.tagName === "IMG") {
     g.imageSmoothingEnabled = !el.classList.contains("pixels");
@@ -33,9 +43,16 @@ function copyCard(card, dpr) {
     g.fillStyle = style.color;
     g.textAlign = "center";
     g.textBaseline = "middle";
-    el.textContent.split("\n").forEach((line, i) => g.fillText(line, c.width / 2, size * (i + 0.5)));
+    const lines = el.textContent.split("\n"), high = c.height / lines.length;
+    if (el.className === "shout") {
+      g.translate(c.width / 2, c.height / 2);
+      g.rotate(-Math.PI / 60);
+      g.translate(-c.width / 2, -c.height / 2);
+      g.font = `italic ${g.font}`;
+    }
+    lines.forEach((line, i) => g.fillText(line, c.width / 2, high * (i + 0.5), c.width * 0.96));
   }
-  return { picture: c, x: Math.round(r.x * dpr), y: Math.round(r.y * dpr) };
+  return c;
 }
 
 // A falling drop, blurred by its speed.

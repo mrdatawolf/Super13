@@ -78,7 +78,8 @@ function drawPanel(art) {
 // ------------------------------------------------------------- opening
 
 // The transitions drawn on a canvas, each in a file of its own.
-const EFFECTS = { rain: drawRain, lightning: drawLightning, blossoms: drawBlossoms };
+const EFFECTS = { rain: drawRain, lightning: drawLightning, blossoms: drawBlossoms,
+                  kunai: drawKunaiThrow };
 
 function setOpening(o) {
   if (opening && o && opening.id === o.id) {
@@ -96,16 +97,30 @@ function setOpening(o) {
     $("opening").append(card);
     return card;
   });
+  if (o.shout) {
+    const words = document.createElement("div");
+    words.className = "shout";
+    words.textContent = o.shout;
+    cards[0].append(words);
+  }
   opening = { ...o, start: heard - o.age, art: o.cards, cards };
   fitOpening();
 }
 
 function fitOpening() {
   if (!opening) return;
+  const words = opening.cards[0].querySelector(".shout"), below = words && opening.shout_at < 0;
+  const size = words && Math.min(innerHeight * 0.17, innerWidth * 1.45 / words.textContent.length);
+  const gap = innerWidth * 0.025, room = below ? size * 1.1 + gap : 0;       // for words under the picture
   opening.cards.forEach((card, i) => {
     card.firstChild.style.transform = "";
-    fit(card.firstChild, opening.art[i], innerWidth * 0.9, innerHeight * 0.8);
+    fit(card.firstChild, opening.art[i], innerWidth * 0.9, innerHeight * 0.8 - (i ? 0 : room));
   });
+  if (!words) return;
+  words.style.fontSize = `${size}px`;
+  const high = parseFloat(opening.cards[0].firstChild.style.height);        // it may be hidden, so it can't be measured
+  opening.cards[0].style.paddingBottom = `${room}px`;
+  if (below) words.style.top = `${(innerHeight - room + high) / 2 + gap}px`;
 }
 
 // Draw the moment t seconds into the opening. Returns false when it's over.
@@ -123,6 +138,12 @@ function drawOpening(t) {
     card.style.transform = card.style.clipPath = "";
     setMask(card, "");
   });
+  const words = cards[0].querySelector(".shout");
+  if (words) {                  // it lands on the picture
+    const since = opening.shout_at < 0 ? 1 : t - (ends[0] - length * (1 - opening.shout_at));
+    show(words, since >= 0);
+    words.style.transform = `translateX(-50%) rotate(-3deg) scale(${1 + 0.9 * (1 - clamp(since / 0.12)) ** 2})`;
+  }
   const canvas = $("effects"), effect = p >= 0 && EFFECTS[transition];
   show(canvas, !!effect);
   if (p >= 0 && transition === "scroll") {

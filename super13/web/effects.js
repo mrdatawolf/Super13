@@ -30,6 +30,11 @@ function newCanvas(w, h) {
   return c;
 }
 
+// Show only the part of a card that a CSS gradient covers.
+function setMask(card, value) {
+  card.style.webkitMaskImage = card.style.maskImage = value;
+}
+
 // Size the canvas for the window and clear it. All drawing is in the canvas's
 // own pixels, dpr of them to a CSS pixel.
 function clearCanvas(canvas) {

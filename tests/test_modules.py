@@ -42,7 +42,7 @@ class ModulesTest(unittest.TestCase):
         got, problems, order = self.load()
         self.assertEqual(problems, [])
         self.assertEqual(order, ["blade runner 2049", "ahsoka", "blade runner", "star wars"])
-        same = {"panel_width": 53}
+        same = {"panel_width": 53, "shout": ""}
         self.assertEqual(got["star wars"], {
             **same, "match": "star wars", "titles": "Andor, Rogue One", "intro": "",
             "series_card": True, "transition": "scroll", "splash_seconds": 5,
@@ -61,6 +61,15 @@ class ModulesTest(unittest.TestCase):
                 "intro": self.path("BladeRunner/franchise.png"),
                 "splash": self.path(folder + "/splash.png"),
                 "logo": self.path(folder + "/logo.png")})
+
+    def test_shout(self):
+        self.make("A", 'match = "a"\nshout = " Get  over here! "', "franchise", "splash")
+        self.make("A/B", 'match = "b"', "splash")
+        self.make("A/C", 'match = "c"\nshout = "' + "x" * 25 + '"', "splash")
+        got, problems, _ = self.load()
+        self.assertEqual({got[m]["shout"] for m in "abc"}, {"Get over here!"})
+        self.assertEqual(len(problems), 1)
+        self.assertIn("shout", problems[0])
 
     def test_a_show_without_pictures_gets_its_name_lettered(self):
         self.make("StarWars", 'match = "star wars"', "franchise")

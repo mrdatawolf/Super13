@@ -220,6 +220,18 @@ class WebTest(WebBase):
         self.assertEqual((m["media"]["title"], m["media"]["panel"]), ("S01E01", {"text": "ONE"}))
         self.assertNotEqual(m["opening"]["id"], o["id"])
 
+    def test_page_version_changes_with_any_page_file(self):
+        def write(name, text):
+            with open(os.path.join(self.dir, name), "w") as f:
+                f.write(text)
+        write("app.js", "1")
+        first = web.page_version(self.dir)
+        self.assertEqual(web.page_version(self.dir), first)
+        write("notes.txt", "1")
+        self.assertEqual(web.page_version(self.dir), first)
+        write("app.js", "2")
+        self.assertNotEqual(web.page_version(self.dir), first)
+
     def test_phone_command(self):
         with mock.patch("builtins.print") as said, \
                 mock.patch.object(cli.control, "request", return_value=None):

@@ -185,7 +185,8 @@ async function openPreview(what) {
 let steps = [];         // {end, seconds, text(seconds left)} for each part of the opening
 const CHANGES = { scroll: ["scrolls away", "Scrolling"], rain: ["the rain starts", "Rain, then a wipe"],
                   lightning: ["the lightning starts", "Lightning"],
-                  blossoms: ["the blossoms fall", "Cherry blossoms"] };
+                  blossoms: ["the blossoms fall", "Cherry blossoms"],
+                  kunai: ["the kunai is thrown", "Kunai"] };
 
 function setSteps(o) {
   steps = [];
