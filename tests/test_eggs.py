@@ -234,7 +234,7 @@ class SequenceTest(unittest.TestCase):
         old, new = Image.new("1", SIZE), Image.new("1", SIZE)
         old.paste(1, (20, 10, 60, 30))
         new.paste(1, (90, 5, 150, 40))
-        for name in ("lightning", "blossoms", "kunai", "web", "sand", "speed", "beam", "pullback"):
+        for name in ("lightning", "blossoms", "kunai", "web", "sand", "speed", "beam", "pullback", "inscription"):
             def at(t):
                 img = Image.new("1", SIZE)
                 transitions.TRANSITIONS[name][0](img, old, new, t)
@@ -260,6 +260,12 @@ class SequenceTest(unittest.TestCase):
         # More than three flashes in a second can cause seizures.
         times = [at for at, _ in transitions.STRIKES] + [transitions.CROSSING[1]]
         self.assertGreaterEqual(min(b - a for a, b in zip(times, times[1:])), 0.45)
+
+    def test_an_article_alone_is_not_a_name(self):
+        pattern = match_pattern("lord of the rings")
+        self.assertIsNone(series_name("The Lord of the Rings (1978)", pattern))
+        self.assertEqual(series_name("Lord of the Rings: The Rings of Power S01E01", pattern), "The Rings of Power")
+        self.assertEqual(shown_title({"title": "The Lord of the Rings", "file": ""}, pattern), "The Lord of the Rings")
 
     def test_unknown_transition_is_a_straight_cut(self):
         with mock.patch("builtins.print") as said:

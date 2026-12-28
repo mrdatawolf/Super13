@@ -152,6 +152,7 @@ gets all of its own time.
 - `"speed"`: a car tears the first away as it arrives, races along through speed lines, then shoots off and leaves the second.
 - `"beam"`: the first breaks up into rising sparkles, then the second forms out of falling ones.
 - `"pullback"`: the first shrinks away down a long hall as glowing frames pass by, then the second fades in.
+- `"inscription"`: letters of fire are written across the first, burning it away, then flare and cool as the second appears.
 
 `titles` lists names that belong to the franchise even when `match` isn't in
 the title. Pausing shows `splash`. The first matching entry wins, so keep

@@ -52,6 +52,7 @@ EFFECTS = {
     "speed": (FLASHING, bytes((95, 232, 60)), True),
     "beam": (BREATHING, GOLD, False),
     "pullback": (MANY_COLORS, bytes((255, 20, 120)), False),
+    "inscription": (BREATHING, bytes((255, 130, 20)), False),
     "": (BREATHING, GOLD, True),
 }
 

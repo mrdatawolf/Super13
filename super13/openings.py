@@ -23,12 +23,16 @@ def match_pattern(match):
                       re.IGNORECASE)
 
 
+# What can be left of "The Lord of the Rings" without its franchise: no name.
+ARTICLES = ("", "the", "a", "an")
+
+
 def strip_word(title, pattern):
     """Remove the matched words from title and tidy what's left: the logo
     already says it. Returns the original title if nothing useful remains."""
     rest = pattern.sub(" ", title)
     rest = re.sub(r"\s+", " ", rest).strip(" -_.:|")
-    return rest or title
+    return title if rest.lower() in ARTICLES else rest
 
 
 VIDEO = re.compile(r"\.(mkv|mp4|m4v|avi|mov|wmv|webm|mpe?g|m2?ts|ogv|flv|divx)$", re.IGNORECASE)
@@ -98,7 +102,7 @@ def series_name(title, pattern):
     name = re.sub(r"(?<!\d)(19|20)\d\d$",
                   lambda m: "" if int(m[0]) <= datetime.now().year + 1 else m[0], name)
     name = EPISODE.sub("", tidy(name))
-    return name if name and len(name) <= MAX_NAME else None
+    return name if name.lower() not in ARTICLES and len(name) <= MAX_NAME else None
 
 
 def prepare(entry):

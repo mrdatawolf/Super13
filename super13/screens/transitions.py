@@ -76,6 +76,33 @@ HALL_GAP = 0.85         # between the frames we pass
 # The car in web/car.svg, simplified for one color: (lit or not, corners),
 # in that file's units, back to front.
 CAR_LEFT, CAR_TOP, CAR_WIDE, CAR_HIGH = 190, 30, 1080, 410
+INSCRIPTION_TIME = 4.8  # seconds to write a line of fire over one picture, and see the next
+WRITTEN = (0.03, 0.6)   # when the writing starts and ends, as parts of that
+FLARE = (0.6, 0.74)     # when the letters burn brightest
+COOLED = (0.74, 0.95)   # when they fade, and the new picture arrives
+LETTERS = 12
+# The strokes of each letter, as (width, curves); a curve is four points. One
+# unit is the height of a small letter, y goes down and 0 is the line they're on.
+_BOW = ((0.22, -0.72), (0.5, -1.2), (0.95, -1.0), (0.86, -0.45)), ((0.86, -0.45), (0.78, 0.05), (0.42, 0.08), (0.46, -0.24))
+_NEXT = tuple(tuple((x + 0.62, y) for x, y in c) for c in _BOW)
+_DOWN = (((0.02, -0.8), (0.2, -1.1), (0.34, -1.0), (0.24, -0.6)), ((0.24, -0.6), (0.1, 0.2), (-0.2, 0.9), (-0.85, 1.45)))
+_UP = (((0.75, -2.1), (0.4, -1.7), (0.3, -1.1), (0.25, -0.05)),)
+_BAR = (((0.2, 0.03), (0.6, 0.1), (1.0, -0.04), (1.55, 0.0)),)
+_ACUTE = (((0.7, -1.4), (0.76, -1.55), (0.84, -1.7), (0.95, -1.85)),)
+_DOTS = tuple(((x, y), (x + 0.03, y), (x + 0.06, y), (x + 0.09, y)) for x, y in ((0.4, -1.45), (0.8, -1.45), (0.6, -1.75)))
+_CURL = (((0.45, -1.35), (0.4, -1.8), (0.95, -1.85), (0.9, -1.5)), ((0.9, -1.5), (0.85, -1.3), (0.62, -1.4), (0.7, -1.55)))
+_OPEN = (((0.95, -0.95), (0.3, -1.2), (0.05, -0.55), (0.25, -0.2)), ((0.25, -0.2), (0.5, 0.15), (1.05, 0.05), (0.95, -0.42)))
+SCRIPT = (
+    ((1, _DOWN), (2, _BOW), (1, _DOTS)),
+    ((1, _UP), (2, _BOW)),
+    ((1, _DOWN), (2, _BOW), (2, _NEXT), (1, _ACUTE)),
+    ((2, _OPEN), (1, _CURL)),
+    ((1, _UP), (2, _BOW), (2, _NEXT), (1, _BAR)),
+    ((1, _DOWN), (2, _BOW), (1, _ACUTE)),
+)
+# How far each takes the line along.
+ADVANCES = (1.3, 1.35, 1.9, 1.3, 1.95, 1.3)
+
 CAR = ((1, ((232, 200), (240, 140), (345, 122), (430, 62), (530, 36), (640, 30), (760, 46), (860, 88), (940, 138),
             (1080, 160), (1160, 194), (1200, 256), (1212, 304), (1250, 364), (1235, 380), (1040, 404), (812, 412),
             (655, 388), (345, 350), (234, 322))),
@@ -755,6 +782,91 @@ def pullback(img, old, new, t):
             img.paste(1, (0, 0), ImageChops.logical_and(mask, picture.convert("1")))
 
 
+@functools.lru_cache(maxsize=8)
+def script(width, height):
+    """The line of writing, to fit a display: [(when it's begun and done, from
+    0 to 1, thick or thin, points)], and the height of a small letter."""
+    order = [i % len(SCRIPT) for i in range(LETTERS)]
+    length = sum(ADVANCES[i] for i in order)
+    unit = min(width * 0.94 / length, height / 3.9)
+    left, middle = (width - unit * (length - 0.4)) / 2, height / 2 + unit * 0.3
+    strokes, along = [], 0.0
+    for i in order:
+        begun, taken = (left + along * unit) / width, ADVANCES[i] * unit / width
+        for n, (thick, curves) in enumerate(SCRIPT[i]):
+            points = []
+            for a, b, c, e in curves:
+                run = []
+                for step in range(9):
+                    q = step / 8
+                    k = (1 - q) ** 3, 3 * q * (1 - q) ** 2, 3 * q * q * (1 - q), q ** 3
+                    x, y = (sum(m * p[j] for m, p in zip(k, (a, b, c, e))) for j in (0, 1))
+                    x = left + (along + x) * unit
+                    bend = ((x / width - 0.5) * 2) ** 2 * unit * 0.25      # it's a ring, after all
+                    run.append((x, middle + y * unit + bend))
+                if curves is _DOTS or not points:
+                    points.append(run)
+                else:
+                    points[-1] += run[1:]
+            each = taken / len(SCRIPT[i])
+            strokes += [(begun + n * each, begun + (n + 1.3) * each, thick, tuple(run)) for run in points]
+        along += ADVANCES[i]
+    return strokes, unit
+
+
+def written(t):
+    """How far across the pen is, as a part of the width."""
+    return -0.04 + 1.12 * _part(t, WRITTEN)
+
+
+def strokes_at(size, t):
+    """What's been written by then: [(how long ago, thick, points)]."""
+    pen, out = written(t), []
+    for begun, done, thick, points in script(*size)[0]:
+        if pen > begun:
+            n = max(2, round(len(points) * min(1, (pen - begun) / (done - begun))))
+            out.append((pen - begun, thick, points[:n]))
+    return out
+
+
+def inscription(img, old, new, t):
+    """Letters of fire are written across old, burning it away, then cool as
+    new appears."""
+    w, h = img.size
+    if t <= 0 or t >= 1:
+        img.paste(new if t else old)
+        return
+    d, grain, shown = ImageDraw.Draw(img), _grain(w, h), _smooth(_part(t, COOLED))
+    pen = written(t) * w
+    if t < WRITTEN[1]:
+        img.paste(old)
+        for y, r in enumerate(_rows_torn(h, 33)):
+            edge = pen + 7 * r - 2
+            if edge > 0:
+                d.line([(0, y), (edge, y)], fill=0)
+                if (y + int(t * 90)) % 3:
+                    d.point((edge + 1, y), fill=1)
+    strokes = strokes_at(img.size, t)
+    bold = FLARE[0] < t < FLARE[1]
+    if t < WRITTEN[1]:
+        for _, thick, points in strokes:
+            d.line(points, fill=0, width=thick + 2)
+    for _, thick, points in strokes:
+        d.line(points, fill=1, width=thick + bold)
+    if shown:
+        px, fresh = img.load(), new.load()
+        for i, g in enumerate(grain):
+            x, y = i % w, i // w
+            if g < shown:
+                px[x, y] = fresh[x, y]
+            elif g < shown * 2:
+                px[x, y] = 0
+    elif t < WRITTEN[1]:
+        rng = random.Random(int(t * 60))
+        for _ in range(7):
+            d.point((pen + rng.gauss(0, 5), h / 2 + rng.gauss(0, h / 5)), fill=1)
+
+
 # name: (function, seconds)
 TRANSITIONS = {
     "scroll": (scroll, 2.0),
@@ -767,6 +879,7 @@ TRANSITIONS = {
     "speed": (speed, SPEED_TIME),
     "beam": (beam, BEAM_TIME),
     "pullback": (pullback, PULLBACK_TIME),
+    "inscription": (inscription, INSCRIPTION_TIME),
 }
 
 # When a module's `shout` appears, as a part of the transition. For any other,

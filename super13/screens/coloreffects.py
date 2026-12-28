@@ -639,5 +639,39 @@ def pullback(old, new, t):
     return ImageChops.lighter(img, _dimmed(new, shown)) if shown else img
 
 
+# ------------------------------------------------------------ inscription
+
+HOT, FIRE, EMBER = (255, 240, 170), (255, 150, 30), (190, 60, 0)
+
+
+def inscription(old, new, t):
+    """Letters of fire are written across old, burning it away, then cool as
+    new appears."""
+    if t <= 0 or t >= 1:
+        return (new if t else old).copy()
+    w, h = old.size
+    shown = timing._smooth(timing._part(t, timing.COOLED))
+    img = Image.new("RGB", old.size)
+    d = ImageDraw.Draw(img)
+    pen = timing.written(t) * w
+    if t < timing.WRITTEN[1]:
+        step = 10
+        for i, r in enumerate(timing._rows_torn(-(-h // step), 33)):
+            edge = max(0, min(w, round(pen + 24 * r)))
+            box = (edge, i * step, w, min(h, (i + 1) * step))
+            if edge < w:
+                img.paste(plain(old).crop(box), box[:2])
+                if edge:
+                    d.rectangle((edge - 4, box[1], edge, box[3] - 1), fill=FIRE)
+    flaring = timing.FLARE[0] < t < timing.FLARE[1]
+    size = max(1, round(timing.script(w, h)[1] / 11))
+    for age, thick, points in timing.strokes_at(old.size, t):
+        color = HOT if flaring or age < 0.08 else FIRE if t < timing.COOLED[0] + 0.05 else EMBER
+        d.line(points, fill=color, width=size * thick + flaring, joint="curve")
+    if not shown:
+        return img
+    return ImageChops.lighter(_dimmed(img, 1 - shown), _dimmed(new, shown))
+
+
 EFFECTS = {"scroll": scroll, "rain": rain, "lightning": lightning, "blossoms": blossoms, "kunai": kunai, "web": web,
-           "sand": sand, "speed": speed, "beam": beam, "pullback": pullback}
+           "sand": sand, "speed": speed, "beam": beam, "pullback": pullback, "inscription": inscription}

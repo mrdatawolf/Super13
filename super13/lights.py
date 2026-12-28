@@ -15,7 +15,8 @@ import math
 import random
 
 from .openings import SLIDE_TIME
-from .screens.transitions import (CROSSING, PULL, STORM_TIME, STRIKES, TEAR, THROW)
+from .screens.transitions import (COOLED, CROSSING, FLARE, PULL, STORM_TIME, STRIKES, TEAR, THROW, WRITTEN,
+                                  written)
 
 FADE = 0.4              # seconds to fade in
 WHITE = (1.0, 1.0, 1.0)
@@ -183,7 +184,25 @@ def pullback(x, y, s, t, color):
     return _mix((frame, 0.15 + 0.85 * math.sin(at % 1 * math.pi)))
 
 
-EFFECTS = {f.__name__: f for f in (scroll, rain, lightning, blossoms, kunai, web, sand, speed, beam, pullback)}
+def inscription(x, y, s, t, color):
+    """Letters of fire are written from left to right, flare, then cool."""
+    flicker = 0.5 + 0.5 * _twinkle(x, y, s, 2.5)
+    if t < 0:       # a gleam goes around the ring
+        gleam = _near((math.atan2(y - 0.5, x - 0.5) / math.tau - s * 0.35) % 1, 0.5, 0.16)
+        return _mix((GOLD, 0.15 + 0.85 * gleam), (WHITE, 0.25 * gleam))
+    pen = written(t)
+    letter = 0.25 + 0.75 * (_chance("letter", round(x * 100), round(y * 100))[0] < 0.55)
+    fire = _mix((AMBER, letter * (0.35 + 0.5 * flicker)))
+    if t < WRITTEN[1]:
+        light = _mix((fire, float(x < pen)), (GOLD, 0.9 * _near(x, pen, 0.07)), (WHITE, 0.9 * _near(x, pen, 0.03)))
+        return light
+    flare = _part(t, WRITTEN[1], WRITTEN[1] + 0.05) - _part(t, FLARE[1], COOLED[1])
+    return _mix((fire, 1 - _part(t, *COOLED)), (GOLD, 0.9 * flare), (WHITE, 0.25 * flare),
+                (color or GOLD, _part(t, *COOLED) * (0.3 + 0.25 * _twinkle(x, y, s))))
+
+
+EFFECTS = {f.__name__: f for f in (scroll, rain, lightning, blossoms, kunai, web, sand, speed, beam, pullback,
+                                  inscription)}
 
 
 def frame(rows, columns, transition, s, start, length, end, color=None):
