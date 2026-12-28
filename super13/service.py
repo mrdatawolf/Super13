@@ -5,7 +5,7 @@ import os
 import selectors
 import time
 
-from . import __version__, config, control, keyboard, modules, web  # noqa: F401 (two of them add workers)
+from . import __version__, config, control, keyboard, modules, mouse, web  # noqa: F401 (some add workers)
 from .screens import IDLE, SCREENS
 from .sources import Sources
 from .usb import Usb

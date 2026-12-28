@@ -4,7 +4,7 @@
 file, which the service then picks up as it would any other edit."""
 from datetime import datetime
 
-from .. import __version__, config, keyboard
+from .. import __version__, config, keyboard, mouse
 from ..modules import MAX_SECONDS
 from ..screens import IDLE, SCREENS
 from . import eggs
@@ -29,8 +29,9 @@ def _status(worker):
     if worker is None:
         return "Off"
     if worker.is_open:
-        if worker.type == "razer":
-            return "Playing an easter egg" if worker.shown == "lights" else "Ready for easter eggs"
+        if worker.type in RARE:
+            return "Playing an easter egg" if worker.shown == "lights" \
+                else "Done for today" if worker.resting else "Ready for easter eggs"
         if worker.type == "web":
             return f"Open on: {', '.join(worker.open_on())}" if worker.open_on() \
                 else "Ready, but not open on any device"
@@ -41,7 +42,9 @@ def _status(worker):
 
 
 # Displays that can be turned on even if they aren't in the config yet.
-OFFERED = {"phone": "web", "arduino": "arduino", "keyboard": "razer"}
+OFFERED = {"phone": "web", "arduino": "arduino", "keyboard": "razer", "mouse": "redragon"}
+# Those that are only offered when there is one, as few people have them.
+RARE = {"razer": keyboard, "redragon": mouse}
 
 
 def view(site):
@@ -51,8 +54,8 @@ def view(site):
                  "brightness": d["brightness"], "dim_again": d["dim_again"], "after": d["after"],
                  "status": _status(workers.get(name))} for name, d in settings["displays"].items()]
     for name, kind in OFFERED.items():
-        if kind == "razer" and not keyboard.find():
-            continue            # few people have one
+        if kind in RARE and not RARE[kind].find():
+            continue
         if name not in settings["displays"] and not any(d["type"] == kind for d in displays):
             displays.append({"name": name, "type": kind, "enabled": False, "screen": "auto",
                              "idle": "clock", "brightness": config.DISPLAY_DEFAULTS["brightness"],

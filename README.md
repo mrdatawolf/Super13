@@ -80,7 +80,7 @@ enabled = false
 open_page = true
 
 [displays.g13]          # on by default; the name is up to you
-type = "g13"            # g13 | arduino | razer | file | web
+type = "g13"            # g13 | arduino | razer | redragon | file | web
 enabled = true
 screen = "auto"         # auto | clock | nowplaying | stats
 idle = "clock"          # when nothing is playing: clock | stats | both
@@ -290,6 +290,23 @@ already, and your user in the `plugdev` group; not its background service. The
 lights are left alone until the first easter egg. It's tested with a Cynosa Chroma.
 Other programs that control the lights may get in the way.
 
+## Redragon mouse
+
+The light of a Redragon M908 Impact can join in too, with one of the mouse's own
+effects: blue breathing for Blade Runner, flashing blue for Mortal Kombat, and so
+on. Turn on "Redragon mouse" in the settings page, or:
+
+```toml
+[displays.mouse]
+type = "redragon"
+```
+
+- **Only the light is changed**, never the buttons, DPI or profiles. It's put back
+  afterwards, even if Super13 was stopped or the mouse unplugged in between.
+- **Only the first 3 easter eggs a day.** The mouse saves every change in its own
+  memory, which can only be written so many times. Nobody seems to know how many.
+- Other Redragon mice aren't supported, as they keep their settings in other places.
+
 ## How it's put together
 
 | Path | Purpose |
@@ -298,7 +315,9 @@ Other programs that control the lights may get in the way.
 | `super13/workers.py` | One worker thread per display |
 | `super13/displays/` | Displays the PC draws pictures for: `g13`, `arduino`, `file` |
 | `arduino/` | The program for the Arduino Uno: its source, a built copy, and `build.sh` to build it |
+| `super13/lightworker.py` | What displays that are only lights share |
 | `super13/keyboard.py`, `lights.py` | A Razer keyboard, and what its lights do for each transition |
+| `super13/mouse.py` | A Redragon mouse |
 | `super13/uno.py` | Puts it there: `super13 arduino upload` |
 | `super13/web/` | The web server, the phone display (`web`), and the settings page (`setup`, `eggs`) |
 | `super13/openings.py` | Easter-egg matching and timing, shared by every display |

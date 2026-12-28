@@ -3,7 +3,8 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const LIGHTING = { spectrum: "Spectrum (all colors in turn)", wave: "Wave", color: "One color", off: "Off" };
-const KINDS = { g13: "Logitech G13", web: "Phone or tablet", arduino: "Arduino screen", razer: "Razer keyboard", file: "Picture file" };
+const LIGHTS = { razer: "keyboard", redragon: "mouse" };     // no pictures; and their usual names
+const KINDS = { g13: "Logitech G13", web: "Phone or tablet", arduino: "Arduino screen", razer: "Razer keyboard", redragon: "Redragon mouse", file: "Picture file" };
 const SCREENS = { auto: "Automatic", clock: "Clock", nowplaying: "Now playing", stats: "PC stats" };
 const IDLE = { clock: "Clock", stats: "PC stats", both: "Clock and PC stats in turn" };
 let finished = false, hide = 0;
@@ -62,7 +63,7 @@ function drawDisplays(s) {
     box.replaceChildren(...s.displays.map((d) => {
       const row = make("div", "", { className: "row" });
       const label = make("span", KINDS[d.type] || d.type);
-      if (d.name !== d.type && !(d.type === "web" && d.name === "phone") && !(d.type === "razer" && d.name === "keyboard")) label.append(` (${d.name})`);
+      if (d.name !== d.type && !(d.type === "web" && d.name === "phone") && d.name !== LIGHTS[d.type]) label.append(` (${d.name})`);
       label.append(make("span", "", { className: "status" }));
       const screen = make("select", "", { ariaLabel: `What the ${KINDS[d.type] || d.name} shows` });
       screen.append(...s.screens.map((n) => make("option", SCREENS[n] || n, { value: n })));
@@ -70,6 +71,7 @@ function drawDisplays(s) {
       const on = make("input", "", { type: "checkbox", ariaLabel: `Use the ${KINDS[d.type] || d.name}` });
       on.onchange = () => save({ displays: { [d.name]: { enabled: on.checked } } });
       const controls = make("div", "", { className: "controls" });
+      screen.hidden = d.type in LIGHTS;
       controls.append(screen, on);
       row.append(label, controls);
       const idle = make("select", "", { className: "idle" });
@@ -79,8 +81,10 @@ function drawDisplays(s) {
       sub.append(make("span", "When nothing is playing"), idle);
       const both = make("div");
       both.append(row, sub);
+      if (d.type === "redragon") {
+        both.append(make("p", "Changes its light only, for the first 3 easter eggs of the day. The mouse saves each change in its own memory, which can only be written so many times.", { className: "note" }));
+      }
       if (d.type === "razer") {
-        screen.hidden = true;
         const after = make("select", "", { className: "after" });
         after.append(...Object.entries(LIGHTING).map(([value, text]) => make("option", text, { value })));
         const color = make("input", "", { type: "color", className: "color", value: "#ff8800", ariaLabel: "Color of the lights" });
@@ -114,7 +118,7 @@ function drawDisplays(s) {
     const idle = row.querySelector(".idle");
     if (document.activeElement !== screen) screen.value = d.screen;
     if (document.activeElement !== idle) idle.value = d.idle;
-    idle.parentNode.hidden = d.type === "razer" || d.screen !== "auto" || !d.enabled;
+    idle.parentNode.hidden = d.type in LIGHTS || d.screen !== "auto" || !d.enabled;
     on.checked = d.enabled;
     const after = row.querySelector(".after"), color = row.querySelector(".color");
     if (after) {

@@ -116,7 +116,7 @@ COMMENTS = {
     "screen": "auto | clock | nowplaying | stats  (auto: now playing while a player is active, else idle)",
     "idle": "clock | stats | both  (both: taking turns)",
     "clear_on_exit": "blank the displays when super13 stops",
-    "type": "g13 | arduino | razer | file | web",
+    "type": "g13 | arduino | razer | redragon | file | web",
     "device": "empty finds the G13 or Arduino; for file, the PNG to write; not used by web",
     "brightness": "the G13's light is raised to this, up to 255, while an easter egg opens; 0 leaves it alone; not used by the others",
     "after": "a Razer keyboard's lighting after an easter egg: spectrum | wave | off, or a color such as \"#ff8800\"",

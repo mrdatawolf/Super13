@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Patrick Moon
+"""What displays that are only lights have in common: they do something while
+an easter egg's opening plays, and are otherwise left alone."""
+import os
+
+from . import openings
+from .screens.transitions import TRANSITIONS
+from .sources.media import POLL_TIME
+from .workers import Worker
+
+
+def rgb(color):
+    return bytes.fromhex(color[1:])
+
+
+class Opening:
+    """One opening. Times other than started are in seconds since then."""
+
+    def __init__(self, started, transition, start, length, end, color):
+        self.started = started
+        self.transition = transition    # its name, or "" if there isn't one
+        self.start, self.length = start, length     # of the transition
+        self.end = end
+        self.color = color              # the module's, as three bytes, or None
+
+
+class LightWorker(Worker):
+    shows_pictures = False
+    resting = False         # whether it's leaving easter eggs alone for now
+
+    def __init__(self, name, settings, sources):
+        super().__init__(name, settings, sources)
+        self._entries = []
+        self._playing_id = None     # what the last opening was for
+        self._waiting = False       # for the track to start playing
+        self._opening = None
+
+    # ---------------------------------------------- for each kind of light
+
+    def _connect(self):
+        """Find the device. Raises OSError if it isn't there."""
+        raise NotImplementedError
+
+    def _play(self, opening, now):
+        """Called again and again during an opening. Returns the seconds until
+        it's next needed."""
+        raise NotImplementedError
+
+    def _restore(self):
+        """Go back to the usual lighting."""
+        raise NotImplementedError
+
+    # ---------------------------------------------- the worker thread
+
+    def _load(self, settings, sources):
+        self._sources = sources
+        self._entries = [{**e, **openings.prepare(e)} for e in settings["nowplaying"]["eggs"]]
+
+    def _step(self, now):
+        if not self.is_open:
+            self._connect()
+            self.is_open = True
+            self._last_error = None
+        self._look(now)
+        if self._opening:
+            if now - self._opening.started < self._opening.end:
+                self._showing("lights")
+                return self._play(self._opening, now)
+            self._end()
+        self._showing("nothing")
+        return POLL_TIME
+
+    def _look(self, now):
+        """Start an opening if there's a new track that has one."""
+        media, _ = self._sources.media.get(now)
+        if not media:
+            self._playing_id = None
+            self._end()
+            return
+        entry, name = openings.find(self._entries, media)
+        playing = openings.playing_id(media, entry)
+        if playing != self._playing_id:
+            self._playing_id, self._waiting = playing, True
+            self._end()
+        if self._waiting and media["status"] == "Playing":     # it may have been loading
+            self._waiting = False
+            self._opening = self._plan(entry, name, now) if entry else None
+
+    def _plan(self, entry, name, now):
+        count = bool(name) + sum(bool(entry[k]) and os.path.isfile(os.path.expanduser(entry[k]))
+                                 for k in ("intro", "splash"))
+        if not count:
+            return None
+        _, length = TRANSITIONS.get(entry["transition"], (None, 0.0))
+        ends = openings.timeline(count, max(0.0, entry["splash_seconds"]), length)
+        if count == 1:
+            length = 0.0
+        color = openings.name_color(entry)
+        return Opening(now, entry["transition"] if length else "", ends[0] - length, length,
+                       ends[-1] + openings.SLIDE_TIME, rgb(color) if color else None)
+
+    def _end(self):
+        if self._opening:
+            self._opening = None
+            self._restore()
+
+    def _close(self):
+        try:
+            if self.is_open:
+                self._end()
+        except OSError:
+            pass                    # unplugged
+        self._opening = None
+        self._playing_id = None
+        self.is_open = False
+        self.shown = None
