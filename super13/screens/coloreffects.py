@@ -608,5 +608,36 @@ def beam(old, new, t):
     return img
 
 
+# --------------------------------------------------------------- pullback
+
+HALL = ((255, 62, 120), (255, 196, 46), (52, 208, 232))     # the frames, in turn
+
+
+def _dimmed(img, light):
+    """img at one of a few brightnesses, so that few frames differ."""
+    light = round(light * 5) / 5
+    return img if light >= 1 else img.point(lambda v: round(v * light))
+
+
+def pullback(old, new, t):
+    """We're drawn back down a hall as old shrinks away, then new fades in."""
+    if t <= 0 or t >= 1:
+        return (new if t else old).copy()
+    (light, shown), (depth, frames) = timing.hall_light(t), timing.hall(t)
+    img = Image.new("RGB", old.size)
+    if light:
+        w, h = img.size
+        left, top, right, bottom = timing.hall_box(img.size, depth)
+        img.paste(old.resize((max(1, right - left + 1), max(1, bottom - top + 1)), Image.BILINEAR), (left, top))
+        d = ImageDraw.Draw(img)
+        if depth > 1.02:
+            for x, y, u, v in ((0, 0, left, top), (w, 0, right, top), (0, h, left, bottom), (w, h, right, bottom)):
+                d.line((x, y, u, v), fill=(70, 78, 92), width=2)
+            for far, i in [(depth, 0), *frames]:
+                d.rectangle(timing.hall_box(img.size, far), outline=HALL[i % 3], width=max(1, round(6 / far)))
+        img = _dimmed(img, light)
+    return ImageChops.lighter(img, _dimmed(new, shown)) if shown else img
+
+
 EFFECTS = {"scroll": scroll, "rain": rain, "lightning": lightning, "blossoms": blossoms, "kunai": kunai, "web": web,
-           "sand": sand, "speed": speed, "beam": beam}
+           "sand": sand, "speed": speed, "beam": beam, "pullback": pullback}

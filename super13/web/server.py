@@ -42,7 +42,7 @@ DISPLAY_PAGES = {"/": ("index.html", HTML), "/app.js": ("app.js", JS), "/effects
                  "/blossoms.js": ("blossoms.js", JS),
                  "/kunai.js": ("kunai.js", JS), "/webbing.js": ("webbing.js", JS),
                  "/sand.js": ("sand.js", JS), "/speed.js": ("speed.js", JS),
-                 "/beam.js": ("beam.js", JS), "/car.svg": ("car.svg", "image/svg+xml"),
+                 "/beam.js": ("beam.js", JS), "/pullback.js": ("pullback.js", JS), "/car.svg": ("car.svg", "image/svg+xml"),
                  "/hero-leap.svg": ("hero-leap.svg", "image/svg+xml"),
                  "/hero-shoot.svg": ("hero-shoot.svg", "image/svg+xml"),
                  "/style.css": ("style.css", CSS)}

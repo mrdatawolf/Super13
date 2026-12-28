@@ -26,6 +26,7 @@ DISPLAY_DEFAULTS = {
     "screen": "auto",          # auto | clock | nowplaying | stats
     "idle": "clock",           # what auto shows when nothing is playing: clock | stats | both
     "device": "",              # empty = find it (g13, arduino); the PNG to write (file); unused (web)
+    "brightness": 60,          # the G13's light, 0 (off) to 255; unused by the others
 }
 
 # One [modules.NAME] table, for changing an easter-egg module without editing
@@ -113,6 +114,7 @@ COMMENTS = {
     "clear_on_exit": "blank the displays when super13 stops",
     "type": "g13 | arduino | file | web",
     "device": "empty finds the G13 or Arduino; for file, the PNG to write; not used by web",
+    "brightness": "0 (off) to 255, for the light behind the G13's screen and keys; not used by the others",
     "player": 'MPRIS player name such as "vlc"; empty means whichever is playing',
     "show_paused": "in auto mode, keep showing a paused player instead of the clock",
     "match": "text to look for in the title or file name (case-insensitive)",
@@ -120,7 +122,7 @@ COMMENTS = {
     "intro": "full-screen image shown before the splash, e.g. the franchise's",
     "series_card": "after the splash, letter the show's name and use it in the left panel",
     "name_color": "for the lettered name on color displays, such as \"#ffd60a\"",
-    "transition": "between the full-screen pictures: scroll | rain | lightning | blossoms | kunai | web | sand | speed | beam, or empty for a straight cut",
+    "transition": "between the full-screen pictures: scroll | rain | lightning | blossoms | kunai | web | sand | speed | beam | pullback, or empty for a straight cut",
     "shout": "a few words over the first full-screen picture, when there are two",
     "logo": "image for the left panel while playing (super13 g13 convert --size logo)",
     "splash": "full-screen image at the start and while paused (super13 g13 convert --size splash)",
@@ -193,6 +195,10 @@ def load(path=None):
     config = _merge(DEFAULTS, data, "", problems)
     for name, display in config["displays"].items():
         display["type"] = display["type"] or name
+        if not 0 <= display["brightness"] <= 255:
+            problems.append(f"'displays.{name}.brightness' should be 0 to 255, got {display['brightness']}; "
+                            f"using {DISPLAY_DEFAULTS['brightness']}")
+            display["brightness"] = DISPLAY_DEFAULTS["brightness"]
     if not 1 <= config["web"]["port"] <= 65535:
         problems.append(f"'web.port' should be 1 to 65535, got {config['web']['port']}; "
                         f"using {DEFAULTS['web']['port']}")

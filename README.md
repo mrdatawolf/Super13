@@ -85,6 +85,7 @@ enabled = true
 screen = "auto"         # auto | clock | nowplaying | stats
 idle = "clock"          # when nothing is playing: clock | stats | both
 device = ""             # empty finds the G13
+brightness = 60         # the light behind its screen and keys: 0 (off) to 255
 
 [displays.preview]      # a PNG file, for trying things without hardware
 type = "file"
@@ -149,6 +150,7 @@ gets all of its own time.
 - `"sand"`: dunes rise in a sandstorm and bury the first picture, then the wind strips them off the second.
 - `"speed"`: a car tears the first away as it arrives, races along through speed lines, then shoots off and leaves the second.
 - `"beam"`: the first breaks up into rising sparkles, then the second forms out of falling ones.
+- `"pullback"`: the first shrinks away down a long hall as glowing frames pass by, then the second fades in.
 
 `titles` lists names that belong to the franchise even when `match` isn't in
 the title. Pausing shows `splash`. The first matching entry wins, so keep

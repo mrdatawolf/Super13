@@ -143,6 +143,7 @@ class PictureWorker(Worker):
         self._screens = {}
         self._last = None           # the picture now on the display
         self._phone_code = None     # (screen, a function that says when it's done)
+        self._tend_error = None
 
     def _where(self):
         return self.display.where()
@@ -163,6 +164,7 @@ class PictureWorker(Worker):
             self.is_open = True
             self._last = self._last_error = None
             log(f"{self.label}: writing to {self.display.where()}")
+        tend = self._tend(now)
         screen = self._pick(now)
         self._showing(screen.name)
         img = screen.render(now)
@@ -170,10 +172,21 @@ class PictureWorker(Worker):
         if raw != self._last:
             self.display.show(img)
             self._last = raw
-        return max(screen.next_update(now), MIN_FRAME)
+        due = screen.next_update(now)
+        return max(due if tend is None else min(due, tend), MIN_FRAME)
+
+    def _tend(self, now):
+        try:
+            return self.display.tend(now)
+        except Exception as e:
+            if str(e) != self._tend_error:      # say it once
+                self._tend_error = str(e)
+                log(f"{self.label}: {e}")
+            return DEVICE_RETRY
 
     def _load(self, settings, sources):
         self._clear_on_exit = settings["clear_on_exit"]
+        self.display.options = settings["displays"][self.label]
         old, self._screens = self._screens, {
             name: cls(settings, self.display.size, sources)
             for name, cls in (COLOR_SCREENS if self.display.color else SCREENS).items()}

@@ -68,6 +68,11 @@ BEAMS_UP, BEAMS_DOWN = (0.03, 0.5), (0.47, 0.95)
 BEAM_EDGE = 0.45        # how much of a picture is partly there at once
 BEAM_RISE = 0.4         # how far above its place a sparkle goes, in heights of the display
 
+PULLBACK_TIME = 4.2     # seconds to be drawn away from one picture, and see the next
+PULLED, FAR = (0.03, 0.74), 15          # when we move, and how far
+DIMMED, FADED_IN = (0.52, 0.72), (0.7, 0.96)
+HALL_GAP = 0.85         # between the frames we pass
+
 # The car in web/car.svg, simplified for one color: (lit or not, corners),
 # in that file's units, back to front.
 CAR_LEFT, CAR_TOP, CAR_WIDE, CAR_HIGH = 190, 30, 1080, 410
@@ -700,6 +705,56 @@ def beam(img, old, new, t):
         d.point((x, y), fill=1)
 
 
+def hall(t):
+    """The hall we're drawn down: (how far off the picture is, [(how far off a
+    frame is, its number)] with the furthest first). 1 fills the display."""
+    q = _part(t, PULLED)
+    depth = 1 + (FAR - 1) * q * q * (1.6 - 0.6 * q)
+    return depth, [(depth - i * HALL_GAP, i) for i in range(1, int(depth / HALL_GAP) + 1)
+                   if depth - i * HALL_GAP > 0.9]
+
+
+def hall_box(size, far):
+    """What's that far off, as a rectangle on the display."""
+    (w, h), x, y = size, size[0] / 2 / far, size[1] / 2 / far
+    return round(w / 2 - x), round(h / 2 - y), round(w / 2 + x) - 1, round(h / 2 + y) - 1
+
+
+def hall_light(t):
+    """How bright each picture is, from 0 to 1: (old, new)."""
+    return 1 - _smooth(_part(t, DIMMED)), _smooth(_part(t, FADED_IN))
+
+
+def pullback(img, old, new, t):
+    """We're drawn back down a hall as old shrinks away, then new fades in."""
+    w, h = img.size
+    if t <= 0 or t >= 1:
+        img.paste(new if t else old)
+        return
+    (light, shown), (depth, frames), grain = hall_light(t), hall(t), _grain(w, h)
+    d = ImageDraw.Draw(img)
+    if light:
+        left, top, right, bottom = hall_box(img.size, depth)
+        size = max(1, right - left + 1), max(1, bottom - top + 1)
+        img.paste(old.convert("L").resize(size, Image.BOX).point(lambda v: 255 if v > 100 else 0).convert("1"), (left, top))
+        drawn = h
+        for far, _ in [*reversed(frames), (depth, 0)] if depth > 1.02 else ():
+            box = hall_box(img.size, far)
+            if drawn == h or box[1] - drawn >= 3:       # far away, they'd run together
+                d.rectangle(box, outline=1)
+                drawn = box[1]
+        for x, y, u, v in ((0, 0, left, top), (w - 1, 0, right, top), (0, h - 1, left, bottom), (w - 1, h - 1, right, bottom)):
+            d.line([(x, y), (u, v)], fill=1)
+    for level, picture in ((light, None), (shown, new)):
+        mask = Image.new("1", (w, h))
+        mask.putdata([255 * (g < level) for g in grain])
+        if picture is None:
+            if level < 1:
+                img.paste(0, (0, 0), ImageChops.invert(mask.convert("L")).convert("1"))
+        elif level:
+            img.paste(1, (0, 0), ImageChops.logical_and(mask, picture.convert("1")))
+
+
 # name: (function, seconds)
 TRANSITIONS = {
     "scroll": (scroll, 2.0),
@@ -711,6 +766,7 @@ TRANSITIONS = {
     "sand": (sand, SAND_TIME),
     "speed": (speed, SPEED_TIME),
     "beam": (beam, BEAM_TIME),
+    "pullback": (pullback, PULLBACK_TIME),
 }
 
 # When a module's `shout` appears, as a part of the transition. For any other,

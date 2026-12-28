@@ -31,6 +31,12 @@ class Display(ABC):
     def clear(self):
         """Blank the display."""
 
+    def tend(self, now):
+        """Look after anything besides the picture, such as a light. Called
+        after opening, before the first picture, and then regularly. Returns
+        the seconds until it's next needed, or None. An error here is logged
+        but doesn't stop the display."""
+
     def close(self):
         pass
 

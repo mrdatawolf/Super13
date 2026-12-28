@@ -150,6 +150,23 @@ class ServiceTest(unittest.TestCase):
         before = d.shown
         self.assertTrue(wait_for(lambda: d.shown > before))
 
+    def test_tending(self):
+        def tend(d, now):
+            self.assertTrue(d.opened)
+            tended.append((d.options["brightness"], d.shown))
+            raise OSError("no light")
+        tended = []
+        with mock.patch.object(FakeDisplay, "tend", tend):
+            s = self.start("[displays.a]\ntype = 'fake'\n")
+            self.assertTrue(wait_for(lambda: FakeDisplay.made and FakeDisplay.made[0].shown))
+            self.assertEqual(tended[0], (60, 0))        # before the first picture
+            self.write("[displays.a]\ntype = 'fake'\nbrightness = 200\n")
+            s.check_config()
+            self.assertTrue(wait_for(lambda: tended[-1][0] == 200))
+        self.assertEqual(len(FakeDisplay.made), 1)      # and the display carried on
+        said = [c for c in workers.log.call_args_list if "no light" in str(c)]
+        self.assertEqual(len(said), 1)
+
     def test_choosing_screens(self):
         s = self.start('[displays.a]\ntype = "fake"\n[displays.b]\ntype = "fake"\n')
         s.command("screen nowplaying b")

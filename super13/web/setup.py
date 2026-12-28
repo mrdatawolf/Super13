@@ -46,11 +46,12 @@ def view(site):
     settings, problems = config.load(site.service.config_path)
     workers = dict(site.service.workers)
     displays = [{"name": name, "type": d["type"], "enabled": d["enabled"], "screen": d["screen"], "idle": d["idle"],
+                 "brightness": d["brightness"],
                  "status": _status(workers.get(name))} for name, d in settings["displays"].items()]
     for name, kind in OFFERED.items():
         if name not in settings["displays"] and not any(d["type"] == kind for d in displays):
             displays.append({"name": name, "type": kind, "enabled": False, "screen": "auto",
-                             "idle": "clock", "status": "Off"})
+                             "idle": "clock", "brightness": config.DISPLAY_DEFAULTS["brightness"], "status": "Off"})
     formats = list(dict.fromkeys([*DATE_FORMATS, settings["clock"]["date_format"]]))
     return {
         "version": __version__, "first_run": settings["first_run"], "problems": problems,
@@ -152,6 +153,10 @@ def _display(displays, name, options):
             displays[name][key] = _checked(True, value, key)
         elif (key == "screen" and value in SCREEN_NAMES) or (
                 key == "idle" and value in list(IDLE)):
+            displays[name][key] = value
+        elif key == "brightness" and displays[name]["type"] == "g13":
+            if type(value) is not int or not 0 <= value <= 255:
+                raise Refused("The brightness should be a whole number from 0 to 255")
             displays[name][key] = value
         else:
             raise Refused(f"{key} can't be changed to that here")

@@ -78,6 +78,14 @@ function drawDisplays(s) {
       sub.append(make("span", "When nothing is playing"), idle);
       const both = make("div");
       both.append(row, sub);
+      if (d.type === "g13") {
+        const light = make("input", "", { type: "number", min: 0, max: 255, step: 1, className: "light" });
+        // Left empty, it goes back to the usual brightness.
+        light.onchange = () => save({ displays: { [d.name]: { brightness: light.value === "" ? 60 : Number(light.value) } } });
+        const bright = make("label", "", { className: "row sub" });
+        bright.append(make("span", "Brightness of its screen and keys, 0 (off) to 255"), light);
+        both.append(bright);
+      }
       return both;
     }));
   }
@@ -89,6 +97,11 @@ function drawDisplays(s) {
     if (document.activeElement !== idle) idle.value = d.idle;
     idle.parentNode.hidden = d.screen !== "auto" || !d.enabled;
     on.checked = d.enabled;
+    const light = row.querySelector(".light");
+    if (light) {
+      if (document.activeElement !== light) light.value = d.brightness;
+      light.parentNode.hidden = !d.enabled;
+    }
     const text = d.enabled && d.status === "Off" ? "Starting" : d.status;
     if (status.dataset.text !== text + s.address) {
       status.dataset.text = text + s.address;
@@ -230,7 +243,8 @@ const CHANGES = { scroll: ["scrolls away", "Scrolling"], rain: ["the rain starts
                   web: ["the hero leaps in", "Web"],
                   sand: ["the sandstorm comes", "Sandstorm"],
                   speed: ["the car arrives", "Car"],
-                  beam: ["it beams up", "Transporter beam"] };
+                  beam: ["it beams up", "Transporter beam"],
+                  pullback: ["it pulls back", "Pulling back"] };
 
 function setSteps(o) {
   steps = [];
