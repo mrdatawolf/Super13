@@ -27,8 +27,11 @@ DISPLAY_DEFAULTS = {
     "idle": "clock",           # what auto shows when nothing is playing: clock | stats | both
     "device": "",              # empty = find it (g13, arduino); the PNG to write (file); unused (web)
     "brightness": 60,          # the G13's light during easter-egg openings, 0 to 255
+    "after": "spectrum",       # a Razer keyboard's lighting after an opening: spectrum | wave | off | #rrggbb
     "dim_again": False,        # put the G13's light back as it was after an opening
 }
+
+LIGHTING = ("spectrum", "wave", "off")     # besides colors
 
 # One [modules.NAME] table, for changing an easter-egg module without editing
 # it. NAME is its folder, such as StarWars or "StarWars/Ahsoka"; settings also
@@ -113,9 +116,10 @@ COMMENTS = {
     "screen": "auto | clock | nowplaying | stats  (auto: now playing while a player is active, else idle)",
     "idle": "clock | stats | both  (both: taking turns)",
     "clear_on_exit": "blank the displays when super13 stops",
-    "type": "g13 | arduino | file | web",
+    "type": "g13 | arduino | razer | file | web",
     "device": "empty finds the G13 or Arduino; for file, the PNG to write; not used by web",
     "brightness": "the G13's light is raised to this, up to 255, while an easter egg opens; 0 leaves it alone; not used by the others",
+    "after": "a Razer keyboard's lighting after an easter egg: spectrum | wave | off, or a color such as \"#ff8800\"",
     "dim_again": "after the opening, put the G13's light back as it was",
     "player": 'MPRIS player name such as "vlc"; empty means whichever is playing',
     "show_paused": "in auto mode, keep showing a paused player instead of the clock",
@@ -183,6 +187,10 @@ def merge(defaults, data, problems):
     return _merge(defaults, data, "", problems)
 
 
+def is_lighting(value):
+    return value in LIGHTING or bool(re.fullmatch(r"#[0-9a-fA-F]{6}", value))
+
+
 def load(path=None):
     """Return (config, problems). A missing file gives the defaults."""
     path = path or CONFIG_PATH
@@ -197,6 +205,10 @@ def load(path=None):
     config = _merge(DEFAULTS, data, "", problems)
     for name, display in config["displays"].items():
         display["type"] = display["type"] or name
+        if not is_lighting(display["after"]):
+            problems.append(f"'displays.{name}.after' should be {', '.join(LIGHTING)} or a color such as #ff8800, "
+                            f"got {display['after']!r}; using {DISPLAY_DEFAULTS['after']}")
+            display["after"] = DISPLAY_DEFAULTS["after"]
         if not 0 <= display["brightness"] <= 255:
             problems.append(f"'displays.{name}.brightness' should be 0 to 255, got {display['brightness']}; "
                             f"using {DISPLAY_DEFAULTS['brightness']}")

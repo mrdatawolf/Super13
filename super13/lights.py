@@ -1,0 +1,198 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Patrick Moon
+"""What a keyboard's lights do during an easter egg's opening. Each effect goes
+with one of the transitions in screens/transitions.py, and keeps time with it.
+
+An effect is a function (x, y, s, t, color) giving one key's light as (red,
+green, blue), each 0 to 1 or beyond, which is cut off:
+    x, y    where the key is, 0 to 1 from the top left
+    s       seconds since the opening started
+    t       how far through the transition it is: below 0 before it, over 1 after
+    color   the module's own color, or None
+"""
+import functools
+import math
+import random
+
+from .openings import SLIDE_TIME
+from .screens.transitions import (CROSSING, PULL, STORM_TIME, STRIKES, TEAR, THROW)
+
+FADE = 0.4              # seconds to fade in
+WHITE = (1.0, 1.0, 1.0)
+GOLD = (1.0, 0.62, 0.08)
+BLUE = (0.1, 0.4, 1.0)
+PINK = (1.0, 0.16, 0.42)
+AMBER = (1.0, 0.45, 0.05)
+
+
+def _mix(*parts):
+    """The sum of (light, how much) pairs."""
+    return tuple(sum(c[i] * n for c, n in parts) for i in range(3))
+
+
+def _part(t, start, end):
+    return max(0.0, min(1.0, (t - start) / (end - start)))
+
+
+def _near(a, b, width):
+    """1 where a is at b, less with distance."""
+    return math.exp(-((a - b) / width) ** 2)
+
+
+@functools.lru_cache(maxsize=512)
+def _chance(*key):
+    """Some numbers from 0 to 1 that are always the same for this key."""
+    rng = random.Random(repr(key))
+    return tuple(rng.random() for _ in range(4))
+
+
+def _twinkle(x, y, s, rate=1.6):
+    """A key's own sparkle, now and then."""
+    a, b, _, _ = _chance("twinkle", round(x * 100), round(y * 100))
+    return max(0.0, math.sin((s * rate * (0.6 + a) + b) * math.tau)) ** 4
+
+
+def _streams(at, along, s, name, speed, tail):
+    """Drops running down lanes. at picks the lane; along is how far down it
+    this is. Returns (how bright, how much of that is the drop's front)."""
+    a, b, c, _ = _chance(name, round(at * 100))
+    best = front = 0.0
+    for i in range(2):
+        head = (s * speed * (0.75 + 0.5 * a) + b + i * (0.45 + 0.2 * c)) % 1.0 * (1.2 + tail)
+        behind = head - along
+        if 0 <= behind < tail:
+            best = max(best, (1 - behind / tail) ** 1.5)
+            front = max(front, 1.0 if behind < 0.17 else 0.0)
+    return best, front
+
+
+def plain(x, y, s, t, color):
+    """For openings with no transition: a slow glow."""
+    return _mix((color or GOLD, 0.55 + 0.35 * math.sin(s * 2.2 - x * 3)))
+
+
+def scroll(x, y, s, t, color):
+    """Bands crawl up through the stars."""
+    band = max(0.0, math.sin((y * 1.5 + s * 0.55) * math.tau)) ** 2
+    return _mix((color or GOLD, band), (WHITE, 0.5 * _twinkle(x, y, s) * (1 - band)))
+
+
+def rain(x, y, s, t, color):
+    """Rain falls, hardest while it washes the first picture away."""
+    hard = 0.6 + 0.4 * (_part(t, -0.2, 0.1) - _part(t, 0.8, 1.1))
+    drop, front = _streams(x, y, s, "rain", 1.1, 0.75)
+    return _mix(((0.0, 0.05, 0.12), 1), ((0.0, 0.45, 0.85), drop * hard), (WHITE, 0.5 * front * hard))
+
+
+def lightning(x, y, s, t, color):
+    """Bolts strike, then a large one crosses in a flash."""
+    light = [((0.06, 0.03, 0.2), 1.0)]
+    age = t * STORM_TIME
+    for at, where in STRIKES:
+        if age >= at:
+            glow = math.exp(-(age - at) * 6)
+            light += [(WHITE, 1.6 * glow * _near(x, where + 0.06 * math.sin(y * 9), 0.06)),
+                      ((0.45, 0.4, 1.0), 0.5 * glow)]
+    if CROSSING[0] <= age < CROSSING[1]:
+        light.append((WHITE, float(x > 1 - _part(age, *CROSSING))))
+    elif age >= CROSSING[1]:
+        light += [(WHITE, 1.3 * math.exp(-(age - CROSSING[1]) * 2.5)),
+                  (color or (0.5, 0.45, 1.0), 0.45 + 0.35 * _twinkle(x, y, s))]
+    return _mix(*light)
+
+
+def blossoms(x, y, s, t, color):
+    """Petals drift down, swaying."""
+    petals = 0.0
+    for i in range(16):
+        a, b, c, d = _chance("petal", i)
+        fall = (s * (0.2 + 0.14 * a) + b) % 1.0 * 1.4 - 0.2
+        across = (c + 0.12 * fall + 0.05 * math.sin(s * 1.7 + d * 9)) % 1.0
+        petals = max(petals, _near(x, across, 0.035) * _near(y, fall, 0.13))
+    return _mix((PINK, 0.13 + petals), (WHITE, 0.35 * petals ** 3))
+
+
+def kunai(x, y, s, t, color):
+    """A blade on a chain flies to the right; then Sub-Zero, a bar of blue, is
+    dragged back to the left, leaving ice behind."""
+    embers = _mix(((1.0, 0.3, 0.02), 0.16 + 0.2 * _twinkle(x, y, s, 0.9)))
+    chain = 0.5 if 0.3 < y < 0.7 else 0.0
+    if t < THROW[0]:
+        return embers
+    if t < PULL[0]:
+        head = 1.1 * (t - THROW[0]) / (THROW[1] - THROW[0])
+        shake = 1 if t < THROW[1] else 0.75 + 0.25 * math.sin(s * 40 + x * 20)
+        return _mix((embers, 1), (GOLD, chain * shake if x < head else 0), (WHITE, 1.5 * _near(x, head, 0.05)))
+    age = _part(t, *PULL)
+    at = 1.04 - 1.4 * (0.5 * age + 0.5 * age * age)     # as in transitions.kunai
+    bar = min(1.0, 1.6 * _near(x, at, 0.075))
+    if x < at:
+        return _mix((embers, 1 - bar), (GOLD, chain * (1 - bar)), (BLUE, 1.2 * bar), (WHITE, 0.2 * bar))
+    ice = max(0.18, 0.45 - (x - at) * 0.5) if t < 1 else 0.18
+    return _mix((BLUE, max(ice, 1.2 * bar)), (WHITE, 0.2 * bar + 0.3 * _twinkle(x, y, s)))
+
+
+def web(x, y, s, t, color):
+    """A web spins out from the middle over red, then tears open on blue."""
+    dx, dy = x - 0.5, (y - 0.5) * 0.4
+    far = math.hypot(dx, dy) * 2
+    spun, torn = 1.2 * _part(t, 0.25, 0.6), 1.2 * _part(t, *TEAR)
+    if far < torn:
+        return _mix(((0.05, 0.15, 1.0), 0.65 + 0.2 * math.sin(s * 2 + x * 4)), (WHITE, _near(far, torn, 0.1) if t < 1 else 0))
+    threads = max(max(0.0, math.cos(far * 22)) ** 2, max(0.0, math.cos(math.atan2(dy, dx) * 8)) ** 6)
+    covered = threads if far < spun else 0.0
+    glow = 0.5 + 0.2 * math.sin(s * 2 + x * 4)
+    return _mix(((1.0, 0.02, 0.02), glow * (1 - 0.7 * covered)), (WHITE, 0.8 * covered))
+
+
+def sand(x, y, s, t, color):
+    """Dunes rise, then the wind strips them away to the right."""
+    dunes = 0.3 + 0.75 * _part(t, 0, 0.45) - 0.55 * _part(t, 0.55, 1)
+    top = 1 - dunes - 0.1 * math.sin(x * 7 - s * 0.9)
+    wind = _near(y, _chance("wind", int(s * 5 - x * 4))[0], 0.15) * (0.25 + 0.5 * (0 < t < 1))
+    solid = _part(y, top - 0.1, top + 0.1)
+    return _mix((AMBER, solid * (0.5 + 0.3 * math.sin(x * 11 - s * 2 + y * 5))), ((1.0, 0.7, 0.3), wind))
+
+
+def speed(x, y, s, t, color):
+    """Streaks race from left to right."""
+    racing = _part(t, -0.1, 0.1) - _part(t, 0.85, 1.1)
+    streak, front = _streams(y, x, s, "speed", 1.5, 0.45)
+    return _mix((color or GOLD, 0.08 + streak * (0.45 + 0.75 * racing)), (WHITE, front * (0.2 + 0.6 * racing)))
+
+
+def beam(x, y, s, t, color):
+    """Gold and blue sparkles rise as one picture goes, then fall as the next
+    arrives."""
+    if t < 0:
+        return _mix((GOLD, 0.22 + 0.25 * _twinkle(x, y, s)))
+    if t >= 1:
+        return _mix((color or BLUE, 0.25 + 0.3 * _twinkle(x, y, s)))
+    up = t < 0.5
+    spark, front = _streams(x, 1 - y if up else y, s, "beam", 0.9, 0.6)
+    light = GOLD if _chance("beam color", round(x * 100), up)[0] < 0.55 else BLUE
+    strength = 0.35 + 1.0 * math.sin(math.pi * (2 * t % 1))
+    return _mix((light, strength * spark + 0.08), (WHITE, 0.8 * strength * front * _twinkle(x, y, s, 4)))
+
+
+def pullback(x, y, s, t, color):
+    """Pink, yellow and blue frames rush in towards the middle."""
+    far = max(abs(x - 0.5), abs(y - 0.5) * 0.9) * 2
+    at = far * 2.2 + 0.5 * s + 7 * _part(t, 0, 1)
+    frame = ((1.0, 0.08, 0.45), (1.0, 0.7, 0.0), (0.05, 0.35, 1.0))[int(at) % 3]
+    return _mix((frame, 0.15 + 0.85 * math.sin(at % 1 * math.pi)))
+
+
+EFFECTS = {f.__name__: f for f in (scroll, rain, lightning, blossoms, kunai, web, sand, speed, beam, pullback)}
+
+
+def frame(rows, columns, transition, s, start, length, end, color=None):
+    """Every key's light as bytes, one row after another. The transition runs
+    from start for length seconds, and the opening ends at end, all in seconds
+    since it began."""
+    effect = EFFECTS.get(transition, plain) if length else plain
+    t = (s - start) / length if length else 0.0
+    strength = min(_part(s, 0, FADE), 1 - _part(s, end - SLIDE_TIME, end))
+    return bytes(max(0, min(255, round(255 * strength * v)))
+                 for r in range(rows) for c in range(columns)
+                 for v in effect((c + 0.5) / columns, (r + 0.5) / rows, s, t, color))

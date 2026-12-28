@@ -22,6 +22,7 @@ class Worker(threading.Thread):
     or unplugged display never holds up the others."""
 
     type = ""
+    shows_pictures = True
 
     def __init__(self, name, settings, sources):
         super().__init__(name=f"display-{name}", daemon=True)

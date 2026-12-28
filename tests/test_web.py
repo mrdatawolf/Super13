@@ -13,7 +13,7 @@ from unittest import mock
 
 from PIL import Image
 
-from super13 import cli, config, modules, service, web, workers
+from super13 import cli, config, keyboard, modules, service, web, workers
 from super13.screens.transitions import TRANSITIONS
 from super13.web import server
 
@@ -313,6 +313,9 @@ class SetupTest(WebBase):
     """The settings page, with the whole service."""
 
     def run_service(self, text=""):
+        p = mock.patch.object(keyboard, "find", lambda: None)   # not the real one
+        p.start()
+        self.addCleanup(p.stop)
         self.port = free_port()
         with open(config.CONFIG_PATH, "w") as f:
             f.write(f"{text}\n[web]\nport = {self.port}\n[displays.g13]\nenabled = false\n")
@@ -388,6 +391,17 @@ class SetupTest(WebBase):
         status, body = self.post({"clock": {"seconds": True}})
         self.assertEqual(status, 400)
         self.assertIn("mistake", json.loads(body)["error"])
+
+    def test_keyboard(self):
+        self.run_service("first_run = true")
+        with mock.patch.object(keyboard, "find", lambda: "/x"):
+            told = json.loads(self.ask("GET", "/settings")[1])
+        self.assertEqual([d["name"] for d in told["displays"]], ["g13", "phone", "arduino", "keyboard"])
+        self.assertEqual(self.post({"displays": {"keyboard": {"after": "#00ff88"}}})[0], 200)
+        d = config.load()[0]["displays"]["keyboard"]
+        self.assertEqual((d["type"], d["after"]), ("razer", "#00ff88"))
+        for bad in ({"keyboard": {"after": "../x"}}, {"keyboard": {"after": 1}}, {"g13": {"after": "wave"}}):
+            self.assertEqual(self.post({"displays": bad})[0], 400)
 
     def add_modules(self):
         root = os.path.join(self.dir, "modules")

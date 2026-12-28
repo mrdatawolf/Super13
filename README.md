@@ -80,7 +80,7 @@ enabled = false
 open_page = true
 
 [displays.g13]          # on by default; the name is up to you
-type = "g13"            # g13 | arduino | file | web
+type = "g13"            # g13 | arduino | razer | file | web
 enabled = true
 screen = "auto"         # auto | clock | nowplaying | stats
 idle = "clock"          # when nothing is playing: clock | stats | both
@@ -273,6 +273,23 @@ be found by itself: set `device` to its port, such as `/dev/ttyUSB0`,
 and give `upload` the same with `--port`. Moving
 pictures have simpler colors, and run at 6 to 15 frames a second.
 
+## Razer keyboard
+
+The keys can light up along with easter eggs: rain for Blade Runner, falling
+petals for The Last Samurai, a bar of blue dragged across for Mortal Kombat, and so
+on. Turn on "Razer keyboard" in the settings page, or:
+
+```toml
+[displays.keyboard]
+type = "razer"
+after = "spectrum"      # the lighting to go back to: spectrum | wave | off | "#rrggbb"
+```
+
+It needs [OpenRazer](https://openrazer.github.io)'s driver, which Bazzite has
+already, and your user in the `plugdev` group; not its background service. The
+lights are left alone until the first easter egg. It's tested with a Cynosa Chroma.
+Other programs that control the lights may get in the way.
+
 ## How it's put together
 
 | Path | Purpose |
@@ -281,6 +298,7 @@ pictures have simpler colors, and run at 6 to 15 frames a second.
 | `super13/workers.py` | One worker thread per display |
 | `super13/displays/` | Displays the PC draws pictures for: `g13`, `arduino`, `file` |
 | `arduino/` | The program for the Arduino Uno: its source, a built copy, and `build.sh` to build it |
+| `super13/keyboard.py`, `lights.py` | A Razer keyboard, and what its lights do for each transition |
 | `super13/uno.py` | Puts it there: `super13 arduino upload` |
 | `super13/web/` | The web server, the phone display (`web`), and the settings page (`setup`, `eggs`) |
 | `super13/openings.py` | Easter-egg matching and timing, shared by every display |

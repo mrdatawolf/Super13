@@ -5,7 +5,7 @@ import os
 import selectors
 import time
 
-from . import __version__, config, control, modules, web  # noqa: F401 (web adds a worker)
+from . import __version__, config, control, keyboard, modules, web  # noqa: F401 (two of them add workers)
 from .screens import IDLE, SCREENS
 from .sources import Sources
 from .usb import Usb
@@ -117,7 +117,7 @@ class Service:
         page, host = self.site.display(), own_address()
         if not (page and host):
             return False
-        workers = list(self.workers.values())
+        workers = [w for w in self.workers.values() if w.shows_pictures]
         until, before = time.monotonic() + PHONE_CODE_TIME, page.opened
 
         def done():

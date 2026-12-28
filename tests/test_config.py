@@ -27,7 +27,7 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual(c["displays"]["g13"],
                          {"type": "g13", "enabled": True, "screen": "clock", "idle": "clock", "device": "",
-                          "brightness": 60, "dim_again": False})
+                          "brightness": 60, "dim_again": False, "after": "spectrum"})
         self.assertEqual(c["displays"]["file"]["type"], "file")
 
     def test_bad_values_are_reported_and_ignored(self):
@@ -43,6 +43,12 @@ class ConfigTest(unittest.TestCase):
             self.write(f"[displays.g13]\nbrightness = {level}\n")
             c, problems = config.load(self.path)
             self.assertEqual((c["displays"]["g13"]["brightness"], len(problems)), (used, int(level != used)))
+
+    def test_lighting(self):
+        for value, used in (("wave", "wave"), ("#12aBcd", "#12aBcd"), ("#12", "spectrum"), ("x/../y", "spectrum")):
+            self.write(f'[displays.razer]\nafter = "{value}"\n')
+            c, problems = config.load(self.path)
+            self.assertEqual((c["displays"]["razer"]["after"], len(problems)), (used, int(value != used)))
 
     def test_save_round_trip(self):
         self.write('[displays."my phone"]\ntype = "file"\ndevice = "a.png"\n'

@@ -4,7 +4,7 @@
 file, which the service then picks up as it would any other edit."""
 from datetime import datetime
 
-from .. import __version__, config
+from .. import __version__, config, keyboard
 from ..modules import MAX_SECONDS
 from ..screens import IDLE, SCREENS
 from . import eggs
@@ -29,6 +29,8 @@ def _status(worker):
     if worker is None:
         return "Off"
     if worker.is_open:
+        if worker.type == "razer":
+            return "Playing an easter egg" if worker.shown == "lights" else "Ready for easter eggs"
         if worker.type == "web":
             return f"Open on: {', '.join(worker.open_on())}" if worker.open_on() \
                 else "Ready, but not open on any device"
@@ -39,20 +41,23 @@ def _status(worker):
 
 
 # Displays that can be turned on even if they aren't in the config yet.
-OFFERED = {"phone": "web", "arduino": "arduino"}
+OFFERED = {"phone": "web", "arduino": "arduino", "keyboard": "razer"}
 
 
 def view(site):
     settings, problems = config.load(site.service.config_path)
     workers = dict(site.service.workers)
     displays = [{"name": name, "type": d["type"], "enabled": d["enabled"], "screen": d["screen"], "idle": d["idle"],
-                 "brightness": d["brightness"], "dim_again": d["dim_again"],
+                 "brightness": d["brightness"], "dim_again": d["dim_again"], "after": d["after"],
                  "status": _status(workers.get(name))} for name, d in settings["displays"].items()]
     for name, kind in OFFERED.items():
+        if kind == "razer" and not keyboard.find():
+            continue            # few people have one
         if name not in settings["displays"] and not any(d["type"] == kind for d in displays):
             displays.append({"name": name, "type": kind, "enabled": False, "screen": "auto",
                              "idle": "clock", "brightness": config.DISPLAY_DEFAULTS["brightness"],
-                             "dim_again": config.DISPLAY_DEFAULTS["dim_again"], "status": "Off"})
+                             "dim_again": config.DISPLAY_DEFAULTS["dim_again"],
+                             "after": config.DISPLAY_DEFAULTS["after"], "status": "Off"})
     formats = list(dict.fromkeys([*DATE_FORMATS, settings["clock"]["date_format"]]))
     return {
         "version": __version__, "first_run": settings["first_run"], "problems": problems,
@@ -156,6 +161,10 @@ def _display(displays, name, options):
             displays[name][key] = _checked(True, value, key)
         elif (key == "screen" and value in SCREEN_NAMES) or (
                 key == "idle" and value in list(IDLE)):
+            displays[name][key] = value
+        elif key == "after" and displays[name]["type"] == "razer":
+            if not isinstance(value, str) or not config.is_lighting(value):
+                raise Refused("The lighting can't be changed to that")
             displays[name][key] = value
         elif key == "brightness" and displays[name]["type"] == "g13":
             if type(value) is not int or not 0 <= value <= 255:
