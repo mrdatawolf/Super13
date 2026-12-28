@@ -521,5 +521,92 @@ def sand(old, new, t):
     return img
 
 
+# ------------------------------------------------------------------ speed
+
+CAR = os.path.join(os.path.dirname(HEROES[0]), "car.svg")
+PAINT = ((4, 8, 10), (24, 30, 34), (74, 85, 92), (150, 162, 170), (255, 255, 255), (11, 106, 23), (31, 174, 34),
+         (79, 224, 54), (182, 255, 140), (29, 95, 208), (106, 168, 255), (255, 246, 207))
+AIR = ((52, 66, 78), (128, 150, 166), (226, 238, 246))      # speed lines, the nearest last
+BAND = 10               # rows of a torn edge that move together
+
+
+@functools.lru_cache(maxsize=2)
+def _car(width):
+    """(picture, mask) of the car in few colors, or None if this computer
+    can't draw SVGs."""
+    try:
+        with open(CAR, "rb") as f:
+            img = svg.render(f.read(), (width, width)).convert("RGBA")
+    except (OSError, svg.SvgError):
+        return None
+    palette = Image.new("P", (1, 1))
+    palette.putpalette([v for color in PAINT for v in color])
+    few = img.convert("RGB").quantize(palette=palette, dither=Image.Dither.NONE).convert("RGB")
+    return few, img.getchannel("A").point(lambda v: 255 if v > 127 else 0)
+
+
+def speed(old, new, t):
+    """A car tears old away as it arrives, races along, then leaves new behind it."""
+    if t >= 1:
+        return new.copy()
+    img = old.copy()
+    if t <= 0:
+        return img
+    w, h = img.size
+    d = ImageDraw.Draw(img)
+    for i, (gone, there) in enumerate(zip(*timing.torn_edges(t, math.ceil(h / BAND)))):
+        y = i * BAND
+        if gone > 0:
+            d.rectangle((0, y, gone * w, y + BAND - 1), fill=NIGHT)
+            if gone < 1.15:
+                d.line(((gone - 0.14) * w, y + 4, gone * w, y + 4), fill=AIR[i % 3], width=3)
+        if there > 0:
+            img.paste(new.crop((0, y, min(w, round(there * w)), y + BAND)), (0, y))
+            if there < 1.15:
+                d.line((there * w, y + 4, (there + 0.16) * w, y + 4), fill=AIR[i % 3], width=3)
+    for left, right, y, near in timing.speed_lines(t, 20):
+        d.line((left * w, y * h, right * w, y * h), fill=AIR[min(2, int(near * 3))], width=2 + round(3 * near))
+    car = _car(round(w * 0.74))
+    if car:
+        shape, mask = car
+        img.paste(shape, (round((0.5 + timing.car_at(t)) * w - shape.width / 2), (h - shape.height) // 2), mask)
+    return img
+
+
+# ------------------------------------------------------------------- beam
+
+BEAM = ((70, 130, 255), (255, 206, 92), (255, 255, 255))    # sparkles, the brightest last
+GRAIN = 8               # the size of the pieces a picture breaks into
+
+
+@functools.lru_cache(maxsize=2)
+def _pieces(across, down):
+    rng = random.Random(1701)
+    return [[rng.random() for _ in range(across)] for _ in range(down)]
+
+
+def beam(old, new, t):
+    """old breaks up into rising sparkles, then new forms out of falling ones."""
+    if t <= 0 or t >= 1:
+        return (new if t else old).copy()
+    w, h = old.size
+    img = Image.new("RGB", old.size)
+    pieces = _pieces(math.ceil(w / GRAIN), math.ceil(h / GRAIN))
+    places = timing.lit_part(old), timing.lit_part(new)
+    rows = timing.beam_rows(len(pieces), t, *places)
+    for which, picture in enumerate((old, new)):
+        mask = Image.new("1", (len(pieces[0]), len(pieces)))
+        mask.putdata([255 * (piece < there[which]) for line, there in zip(pieces, rows) for piece in line])
+        mask = mask.resize((mask.width * GRAIN, mask.height * GRAIN), Image.NEAREST).crop((0, 0, w, h))
+        img.paste(picture, (0, 0), mask)
+    d = ImageDraw.Draw(img)
+    for i, (x, y, bright) in enumerate(timing.beam_sparks(t, 110, *places)):
+        x, y, long = x * w, y * h, 3 + 13 * bright
+        color = BEAM[2] if bright > 0.8 else BEAM[i % 2]
+        d.line((x, y - long, x, y + long), fill=color, width=2)
+        d.line((x - long / 3, y, x + long / 3, y), fill=color, width=2)
+    return img
+
+
 EFFECTS = {"scroll": scroll, "rain": rain, "lightning": lightning, "blossoms": blossoms, "kunai": kunai, "web": web,
-           "sand": sand}
+           "sand": sand, "speed": speed, "beam": beam}

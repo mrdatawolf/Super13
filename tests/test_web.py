@@ -226,6 +226,34 @@ class WebTest(WebBase):
         self.assertEqual(m["media"]["panel"], {"text": "TWO", "color": "#ffd60a"})
         self.assertEqual(m["opening"]["cards"][-1], m["media"]["panel"])
 
+    def test_opening_starts_with_the_playing(self):
+        svg = os.path.join(self.dir, "a.svg")
+        with open(svg, "w") as f:
+            f.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 4"><rect width="8" height="4" fill="#f00"/></svg>')
+        settings = config.load("/none")[0]
+        settings["displays"] = {"p": {**config.DISPLAY_DEFAULTS, "type": "web"}}
+        settings["nowplaying"]["eggs"] = [{**config.EGG_DEFAULTS, "match": "show", "splash": svg}]
+        media = FakeMedia()
+        sources = mock.Mock(media=media)
+        w = web.WebWorker("p", settings, None)
+        w._load(settings, sources)
+
+        def opening(status, now):
+            media.state = track("Show", status)
+            w._state = w._look(now)
+            with mock.patch("time.monotonic", return_value=now):
+                o = w.message()["opening"]
+            return o and (o["id"], o["age"])
+        self.assertIsNone(opening("Paused", 100))
+        started, age = opening("Playing", 109)
+        self.assertEqual(age, 0)
+        self.assertEqual(opening("Paused", 112), (started, 3))      # it carries on
+        self.assertEqual(opening("Playing", 160), (started, 51))
+        w._load(settings, sources)          # new artwork or settings: shown again
+        again, age = opening("Playing", 161)
+        self.assertNotEqual(again, started)
+        self.assertEqual(age, 0)
+
     def test_page_version_changes_with_any_page_file(self):
         def write(name, text):
             with open(os.path.join(self.dir, name), "w") as f:

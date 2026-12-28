@@ -95,6 +95,7 @@ class NowPlayingScreen(Screen):
         self._egg = None            # easter egg matching that track
         self._title_start = 0.0
         self._playing_id = None     # what the cards were last shown for
+        self._waiting = False       # for the track to start playing, to show them
         self._cards = []            # (until, image): full-screen pictures to show
         self._shouting = None       # (from, image): the module's words, on the first card
         self._next_card = None      # when the current card ends
@@ -203,13 +204,17 @@ class NowPlayingScreen(Screen):
             self._egg = self._find_egg(st)
             playing_id = openings.playing_id(st, self._egg)
             if playing_id != self._playing_id:
-                self._playing_id = playing_id
-                self._start_cards(self._egg, now)
+                self._playing_id, self._waiting = playing_id, True
+                self._cards, self._shouting = [], None
+        if self._waiting and st["status"] == "Playing":     # it may have been loading
+            self._waiting = False
+            self._start_cards(self._egg, now)
         egg = self._egg
 
         card = next((i for i, c in enumerate(self._cards) if now < c[0]), None)
-        if st["status"] == "Paused" and egg and egg["splash"]:
-            card, splash = None, egg["splash"]
+        # The cards carry on through a pause, as the player may only be loading.
+        if card is None and st["status"] == "Paused" and egg and egg["splash"]:
+            splash = egg["splash"]
         else:
             splash = None if card is None else self._cards[card][1]
         if card is not None:

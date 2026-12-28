@@ -80,7 +80,8 @@ function drawPanel(art) {
 
 // The transitions drawn on a canvas, each in a file of its own.
 const EFFECTS = { rain: drawRain, lightning: drawLightning, blossoms: drawBlossoms,
-                  kunai: drawKunaiThrow, web: drawWebbing, sand: drawSand };
+                  kunai: drawKunaiThrow, web: drawWebbing, sand: drawSand,
+                  speed: drawSpeed, beam: drawBeam };
 
 function setOpening(o) {
   if (opening && o && opening.id === o.id) {
@@ -281,7 +282,7 @@ function frame() {
     show($("stats"), state.screen === "stats");
     show($("playing"), playing);
     if (playing) drawPlaying(); else if (state.screen === "stats") drawStats(); else drawClock();
-    if (opening && playing && state.media && state.media.status === "Playing") {
+    if (opening && playing && state.media) {        // even if paused: the player may be loading
       busy = drawOpening(seconds() - opening.start);
       if (!busy) setOpening(null);
     }

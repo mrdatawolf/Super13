@@ -116,6 +116,7 @@ class ColorNowPlaying(ColorScreen):
         self.eggs = [{**e, **openings.prepare(e)} for e in c["eggs"]]
         self.state, self._polled_at = None, 0.0
         self._track = self._egg = self._playing_id = None
+        self._waiting = False       # for the track to start playing, to show its cards
         self._art = {}              # (path, box): picture, for the egg in use
         self._cards = []            # (until, picture)
         self._shouting = None       # (from, picture): the first card with words on it
@@ -198,11 +199,12 @@ class ColorNowPlaying(ColorScreen):
         self._egg = egg and {**egg, "name": name}
         self._art = {}
         playing = openings.playing_id(self.state, egg)
-        if playing == self._playing_id:
+        if playing == self._playing_id and not self._waiting:
             return
         self._playing_id = playing
         self._cards, self._shouting = [], None
-        if not egg:
+        self._waiting = self.state["status"] != "Playing"   # it may still be loading
+        if not egg or self._waiting:
             return
         words, at = egg["shout"], SHOUT_AT.get(egg["transition"])
         room = self.width - 24, self.height - 24
@@ -235,11 +237,13 @@ class ColorNowPlaying(ColorScreen):
             self._track = self._playing_id = self._egg = None
             self._cards = []
             return self._idle()
-        if (st["title"], st["file"]) != self._track:
+        if (st["title"], st["file"]) != self._track or (self._waiting and st["status"] == "Playing"):
             self._track = st["title"], st["file"]
             self._start(now)
         egg = self._egg
-        if st["status"] == "Paused" and egg and egg["splash"]:
+        # The cards carry on through a pause, as the player may only be loading.
+        showing = any(now < until for until, _ in self._cards)
+        if st["status"] == "Paused" and egg and egg["splash"] and not showing:
             picture = self._picture(egg["splash"], (self.width - 24, self.height - 24))
             if picture:
                 img = self._full(picture)

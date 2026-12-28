@@ -182,7 +182,24 @@ class SequenceTest(unittest.TestCase):
         s.render(40)
         self.play("Ahsoka S01E02", status="Paused")
         s.render(45)
-        self.assertGreater(s.next_update(45), 0)
+        self.assertEqual(s.next_update(45), 0)      # an opening carries on through a pause
+        s.render(60)
+        self.assertGreater(s.next_update(60), 0)
+
+    def test_opening_waits_for_loading(self):
+        s = self.screen(match="ahsoka", intro=self.art["franchise"][0], splash=self.art["series"][0])
+        self.play("Ahsoka", status="Paused")
+        s.render(20)
+        self.play("Ahsoka")
+        self.assertTrue(self.same(s.render(40), "franchise"))
+        self.play("Ahsoka", status="Paused")        # some pause again just after starting
+        for now, name in ((43, "franchise"), (46, "series")):
+            # The same picture, apart from the pause sign at the top.
+            below = (0, 12, 160, 43)
+            self.assertEqual(s.render(now).crop(below).tobytes(), self.art[name][1].crop(below).tobytes())
+        s.render(60)
+        self.play("Ahsoka")         # it's only shown once
+        self.assertFalse(self.same(s.render(61), "franchise"))
 
     def test_rain_between_cards(self):
         s = self.screen(match="blade runner", transition="rain", series_card=True,
@@ -214,7 +231,7 @@ class SequenceTest(unittest.TestCase):
         old, new = Image.new("1", SIZE), Image.new("1", SIZE)
         old.paste(1, (20, 10, 60, 30))
         new.paste(1, (90, 5, 150, 40))
-        for name in ("lightning", "blossoms", "kunai", "web", "sand"):
+        for name in ("lightning", "blossoms", "kunai", "web", "sand", "speed", "beam"):
             def at(t):
                 img = Image.new("1", SIZE)
                 transitions.TRANSITIONS[name][0](img, old, new, t)

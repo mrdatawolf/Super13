@@ -321,6 +321,22 @@ class ColorScreensTest(unittest.TestCase):
         differs = ImageChops.difference(nearly, after).convert("L").point(lambda v: 255 if v else 0)
         self.assertLess(differs.histogram()[255], 1500)
 
+    def test_opening_waits_for_loading(self):
+        red, blue = (255, 0, 0), (0, 0, 255)
+        self.settings["nowplaying"]["eggs"] = [{
+            **config.EGG_DEFAULTS, "match": "film", "intro": self.art("a", red), "splash": self.art("b", blue)}]
+        screen = self.screen("nowplaying")
+        self.play("Film", "Paused")
+        screen.render(20)
+        self.play("Film")
+        self.assertTrue(self.has(screen.render(40), red))
+        self.play("Film", "Paused")
+        self.assertTrue(self.has(screen.render(43), red))
+        self.assertTrue(self.has(screen.render(47), blue))
+        screen.render(60)
+        self.play("Film")
+        self.assertFalse(self.has(screen.render(61), red))
+
     def test_wakes_for_the_next_card(self):
         self.settings["nowplaying"]["eggs"] = [{
             **config.EGG_DEFAULTS, "match": "film", "splash": self.art("a", (9, 9, 200)),

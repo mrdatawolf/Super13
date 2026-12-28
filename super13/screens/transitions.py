@@ -59,6 +59,33 @@ RISES, CLEARS = (0.06, 0.52), (0.6, 0.95)
 # length), the sizes as parts of the display.
 DUNES = ((0, 0.2, 0.95, 0.35, 0.1), (0.12, 0.26, 1.25, 0.5, 0.62), (0.26, 0.3, 1.6, 0.7, 0.35))
 
+SPEED_TIME = 3.6        # seconds for a car to arrive, race along and leave
+COMES, GOES = (0.04, 0.3), (0.62, 0.86)     # when it arrives, and shoots off
+RAGGED = 0.4            # how far apart the rows of a torn edge are, in widths
+
+BEAM_TIME = 4.4         # seconds to beam one picture up and the next one down
+BEAMS_UP, BEAMS_DOWN = (0.03, 0.5), (0.47, 0.95)
+BEAM_EDGE = 0.45        # how much of a picture is partly there at once
+BEAM_RISE = 0.4         # how far above its place a sparkle goes, in heights of the display
+
+# The car in web/car.svg, simplified for one color: (lit or not, corners),
+# in that file's units, back to front.
+CAR_LEFT, CAR_TOP, CAR_WIDE, CAR_HIGH = 190, 30, 1080, 410
+CAR = ((1, ((232, 200), (240, 140), (345, 122), (430, 62), (530, 36), (640, 30), (760, 46), (860, 88), (940, 138),
+            (1080, 160), (1160, 194), (1200, 256), (1212, 304), (1250, 364), (1235, 380), (1040, 404), (812, 412),
+            (655, 388), (345, 350), (234, 322))),
+       (1, ((205, 56), (224, 46), (252, 66), (420, 66), (410, 90), (252, 90), (246, 102), (208, 98))),     # spoiler
+       (0, ((372, 124), (440, 82), (500, 66), (552, 64), (582, 96), (604, 142), (430, 130))),       # windows
+       (0, ((622, 72), (740, 66), (826, 92), (898, 134), (678, 146), (656, 112))),
+       (0, ((250, 186), (520, 200), (640, 262), (500, 240), (250, 218))),                           # stripe
+       (0, ((720, 170), (940, 164), (1090, 186), (1070, 214), (900, 212))),                         # hood
+       (0, ((850, 250), (1030, 244), (1034, 274), (870, 280))),                                     # lights
+       (0, ((1140, 206), (1176, 222), (1188, 250), (1160, 246))),
+       (0, ((918, 306), (986, 302), (988, 356), (946, 354))),                                       # grille
+       (0, ((1030, 312), (1198, 298), (1160, 360), (1040, 372))))
+# Its wheels: (x, y, half the width, half the height).
+WHEELS = ((298, 292, 56, 82), (732, 338, 76, 100))
+
 # The fighter's limbs, from where the kunai hit: (x, y, thickness) at each
 # joint, on a display 43 pixels high.
 FIGHTER = (((9, -14, 10),),                                     # head
@@ -510,6 +537,169 @@ def sand(img, old, new, t):
         d.line([(left - long, y), (left, y)], fill=1)
 
 
+def _part(t, times):
+    """How far t is from the first of two times to the second, from 0 to 1."""
+    return max(0.0, min(1.0, (t - times[0]) / (times[1] - times[0])))
+
+
+def car_at(t):
+    """Where the car's middle is, from the display's, as a part of its width."""
+    if t < COMES[1]:
+        return -1.15 * (1 - _part(t, COMES)) ** 2.2
+    # It drops back a little before it goes.
+    return -0.05 * _smooth(_part(t, (COMES[1], GOES[0]))) + 1.25 * _part(t, GOES) ** 2.2
+
+
+@functools.lru_cache(maxsize=8)
+def _rows_torn(rows, seed):
+    """How far behind each row of a torn edge is, from 0 to 1."""
+    rng = random.Random(seed)
+    return [rng.random() for _ in range(rows)]
+
+
+def torn_edges(t, rows):
+    """How far each row is uncovered, as parts of the width: (by nothing, as
+    the car arrives; by the new picture, as it leaves)."""
+    cleared, shown = _part(t, (COMES[0], COMES[1] + 0.06)), _part(t, GOES)
+    return ([-0.02 + (1.04 + RAGGED) * cleared - RAGGED * r for r in _rows_torn(rows, 68)],
+            [-0.02 + (1.06 + RAGGED) * shown ** 1.6 - RAGGED * r for r in _rows_torn(rows, 95)])
+
+
+def speed_lines(t, count):
+    """The air rushing past: (left, right, y, how near), as parts of the display."""
+    strength = _smooth(t / 0.2) * (1 - _smooth((t - 0.82) / 0.16))
+    rng = random.Random(2001)
+    out = []
+    for _ in range(count):
+        x, y, near, shown = (rng.random() for _ in range(4))
+        if shown < strength:
+            long = 0.1 + 0.3 * near
+            left = (x - t * SPEED_TIME * (1.1 + 1.6 * near)) % (1 + long) - long
+            out.append((left, left + long, y, near))
+    return out
+
+
+@functools.lru_cache(maxsize=4)
+def _car(height):
+    """(shape, outline) of the car, as masks."""
+    big, scale = 6, height / CAR_HIGH
+    size = round(CAR_WIDE * scale) + 4, height + 4
+    img, whole = (Image.new("L", (size[0] * big, size[1] * big)) for _ in range(2))
+    d, o = ImageDraw.Draw(img), ImageDraw.Draw(whole)
+
+    def place(x, y):
+        return ((x - CAR_LEFT) * scale + 2) * big, ((y - CAR_TOP) * scale + 2) * big
+    for lit, corners in CAR:
+        points = [place(*p) for p in corners]
+        d.polygon(points, fill=255 * lit)
+        if lit:
+            o.polygon(points, fill=255)
+            o.line([*points, points[0]], fill=255, width=2 * big)
+    for x, y, rx, ry in WHEELS:
+        for part, color, draw in ((1.1, 0, d), (1.1, 255, o), (0.72, 255, d), (0.34, 0, d)):
+            draw.ellipse([*place(x - rx * part, y - ry * part), *place(x + rx * part, y + ry * part)], fill=color)
+    return tuple(i.resize(size, Image.BOX).point(lambda v: 255 if v > 120 else 0).convert("1") for i in (img, whole))
+
+
+def speed(img, old, new, t):
+    """A car tears old away as it arrives, races along, then leaves new behind it."""
+    w, h = img.size
+    if t >= 1:
+        img.paste(new)
+        return
+    img.paste(old)
+    d = ImageDraw.Draw(img)
+    cleared, shown = torn_edges(t, h)
+    for y, (gone, there) in enumerate(zip(cleared, shown)):
+        if gone > 0:
+            d.line([(0, y), (gone * w, y)], fill=0)
+            if y % 3 == 0 and gone < 1.2:
+                d.line([((gone - 0.12) * w, y), (gone * w, y)], fill=1)
+        if there > 0:
+            img.paste(new.crop((0, y, min(w, round(there * w)), y + 1)), (0, y))
+            if y % 3 == 1 and there < 1.2:
+                d.line([(there * w, y), ((there + 0.2) * w, y)], fill=1)
+    for left, right, y, near in speed_lines(t, 26):
+        y = round(y * h)
+        d.rectangle([left * w - 1, y - 1, right * w + 1, y + 1], fill=0)
+        d.line([(left * w, y), (right * w, y)], fill=1)
+    if t > 0:
+        shape, outline = _car(h - 5)
+        at = round((0.5 + car_at(t)) * w - shape.width / 2), (h - shape.height) // 2 + int(t * 40) % 2
+        img.paste(0, at, outline)
+        img.paste(1, at, shape)
+
+
+def beamed(y, t):
+    """How much of each picture is there, y of the way down it: (old, new)."""
+    up, down = _part(t, BEAMS_UP), _part(t, BEAMS_DOWN)
+    # The first goes from the bottom up, and the second comes from the top down.
+    return (max(0.0, min(1.0, 1 - (up * (1 + BEAM_EDGE) - (1 - y)) / BEAM_EDGE)),
+            max(0.0, min(1.0, (down * (1 + BEAM_EDGE) - y) / BEAM_EDGE)))
+
+
+def beam_sparks(t, count, old, new):
+    """Sparkles in the beam: (x, y, how bright), as parts of the display. old
+    and new are where the pictures are: (left, top, right, bottom)."""
+    out, rng = [], random.Random(1966)
+    for _ in range(count):
+        x, y, speed, phase, twinkle = (rng.random() for _ in range(5))
+        for (left, top, right, bottom), times, way in ((old, BEAMS_UP, -1), (new, BEAMS_DOWN, 1)):
+            part = _part(t, times)
+            if not 0 < part < 1:
+                continue
+            row = (y + way * part * (0.3 + 0.5 * speed)) % 1
+            there = beamed(row, t)[way > 0]
+            at = top + (bottom - top) * row - BEAM_RISE * (0.3 + speed) * (1 - there) ** 1.5
+            # Brightest where the picture is half there.
+            bright = math.sqrt(4 * there * (1 - there)) * abs(math.sin(t * BEAM_TIME * (5 + 7 * twinkle) + phase * 6.3))
+            if bright > 0.15:
+                out.append((left + (right - left) * x, at, bright))
+    return out
+
+
+def lit_part(img):
+    """Where a picture has anything on it, as parts of the display."""
+    left, top, right, bottom = img.getbbox() or (0, 0, *img.size)
+    return left / img.width, top / img.height, right / img.width, bottom / img.height
+
+
+def beam_rows(rows, t, old, new):
+    """beamed() for each row of the display, with the pictures where they are."""
+    def down(row, box):
+        return max(0.0, min(1.0, ((row + 0.5) / rows - box[1]) / (box[3] - box[1])))
+    return [(beamed(down(y, old), t)[0], beamed(down(y, new), t)[1]) for y in range(rows)]
+
+
+@functools.lru_cache(maxsize=2)
+def _grain(width, height):
+    rng = random.Random(1701)
+    return [rng.random() for _ in range(width * height)]
+
+
+def beam(img, old, new, t):
+    """old breaks up into rising sparkles, then new forms out of falling ones."""
+    w, h = img.size
+    if t <= 0 or t >= 1:
+        img.paste(new if t else old)
+        return
+    grain = _grain(w, h)
+    places = lit_part(old), lit_part(new)
+    rows = beam_rows(h, t, *places)
+    for which, picture in enumerate((old, new)):
+        mask = Image.new("1", (w, h))
+        mask.putdata([255 * (grain[y * w + x] < rows[y][which]) for y in range(h) for x in range(w)])
+        img.paste(1, (0, 0), ImageChops.logical_and(mask, picture.convert("1")))
+    d = ImageDraw.Draw(img)
+    for x, y, bright in beam_sparks(t, 150, *places):
+        x, y = round(x * w), round(y * h)
+        if bright > 0.8:
+            d.line([(x - 1, y), (x + 1, y)], fill=1)
+        if bright > 0.55:
+            d.line([(x, y - 2), (x, y + 2)], fill=1)
+        d.point((x, y), fill=1)
+
+
 # name: (function, seconds)
 TRANSITIONS = {
     "scroll": (scroll, 2.0),
@@ -519,6 +709,8 @@ TRANSITIONS = {
     "kunai": (kunai, KUNAI_TIME),
     "web": (web, WEB_TIME),
     "sand": (sand, SAND_TIME),
+    "speed": (speed, SPEED_TIME),
+    "beam": (beam, BEAM_TIME),
 }
 
 # When a module's `shout` appears, as a part of the transition. For any other,

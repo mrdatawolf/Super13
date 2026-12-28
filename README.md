@@ -147,6 +147,8 @@ gets all of its own time.
 - `"kunai"`: a kunai on a chain flies across, then drags a fighter back, wiping in the second.
 - `"web"`: a masked hero leaps in, lands and webs the screen, which tears open on the second.
 - `"sand"`: dunes rise in a sandstorm and bury the first picture, then the wind strips them off the second.
+- `"speed"`: a car tears the first away as it arrives, races along through speed lines, then shoots off and leaves the second.
+- `"beam"`: the first breaks up into rising sparkles, then the second forms out of falling ones.
 
 `titles` lists names that belong to the franchise even when `match` isn't in
 the title. Pausing shows `splash`. The first matching entry wins, so keep

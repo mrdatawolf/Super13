@@ -57,6 +57,7 @@ class WebWorker(Worker):
         self._entries = []
         self._playing_id = None
         self._opening = None        # (id, when it started)
+        self._waiting = False       # for the track to start playing, to start its opening
 
     # ---------------------------------------------- the worker thread
 
@@ -66,6 +67,7 @@ class WebWorker(Worker):
         self._entries = [{**e, **openings.prepare(e)} for e in settings["nowplaying"]["eggs"]]
         self._art_for = {}
         self.art = {}
+        self._playing_id = None     # show the opening again, as other displays do
 
     def _step(self, now):
         if not self.is_open:
@@ -104,8 +106,12 @@ class WebWorker(Worker):
         entry, name = openings.find(self._entries, media)
         playing = openings.playing_id(media, entry)
         if playing != self._playing_id:
-            self._playing_id = playing
-            self._opening = (secrets.token_hex(4), now)
+            self._playing_id, self._waiting = playing, True
+        if self._waiting:
+            # A player can say "Paused" while it's still loading. Once started,
+            # an opening carries on through any pause, for the same reason.
+            self._opening = secrets.token_hex(4), now
+            self._waiting = media["status"] != "Playing"
         panel = pattern = None
         if entry:
             letters = {"text": name} if name else None
@@ -114,7 +120,7 @@ class WebWorker(Worker):
             panel = letters or self._picture(entry["logo"])
             shown = [self._picture(entry[k]) for k in ("intro", "splash")]
             shown = [p for p in shown if p] + ([letters] if name else [])
-            if shown:
+            if shown and not self._waiting:
                 seconds = max(0.0, entry["splash_seconds"])
                 _, length = TRANSITIONS.get(entry["transition"], (None, 0.0))
                 state["opening"] = {
