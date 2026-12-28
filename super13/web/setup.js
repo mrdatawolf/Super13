@@ -7,7 +7,7 @@ const LIGHTS = { razer: "keyboard", redragon: "mouse" };     // no pictures; and
 const KINDS = { g13: "Logitech G13", web: "Phone or tablet", arduino: "Arduino screen", razer: "Razer keyboard", redragon: "Redragon mouse", file: "Picture file" };
 const SCREENS = { auto: "Automatic", clock: "Clock", nowplaying: "Now playing", stats: "PC stats" };
 const IDLE = { clock: "Clock", stats: "PC stats", both: "Clock and PC stats in turn" };
-let finished = false, hide = 0;
+let finished = false, hide = 0, lowRes = false;
 
 function make(tag, text, props) {
   const e = Object.assign(document.createElement(tag), props);
@@ -154,6 +154,7 @@ function drawDisplays(s) {
 }
 
 function draw(s, force) {
+  lowRes = s.eight_bit;
   $("form").hidden = false;
   $("heading").textContent = s.first_run ? "Welcome to Super13" : "Super13 settings";
   $("intro").textContent = (s.first_run ? "Choose how you’d like it set up. " : "") + "Changes are saved as you make them.";
@@ -175,6 +176,7 @@ function draw(s, force) {
 // ------------------------------------------------------------- easter eggs
 
 let previewing = "", picture = "";      // the preview's query, and its G13 picture
+let started = 0;        // when that picture began, by performance.now()
 
 async function drawModules() {
   const s = await ask(null, "/modules"), off = [];
@@ -253,6 +255,9 @@ async function openPreview(what) {
   say("");
   previewing = query;
   picture = "";
+  started = 0;
+  $("phonename").hidden = $("onphone").hidden = lowRes;     // it would look the same
+  $("g13name").textContent = lowRes ? "Every display" : "G13";
   if (!$("preview").open) $("preview").showModal();
   requestAnimationFrame(countDown);
   $("ong13").textContent = "Drawing…";
@@ -310,8 +315,8 @@ function countDown() {
   if (!$("preview").open) return;
   requestAnimationFrame(countDown);
   const frame = $("onphone").contentWindow, total = steps.length ? steps[steps.length - 1].end : 0;
-  if (!frame || !frame.previewTime) return;
-  const t = frame.previewTime(), n = (s) => `${Math.ceil(s)}s`;
+  if (lowRes ? !started : !frame || !frame.previewTime) return;
+  const t = lowRes ? (performance.now() - started) / 1000 : frame.previewTime(), n = (s) => `${Math.ceil(s)}s`;
   const now = steps.find((s) => t < s.end);
   const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
   set("step", now ? now.text(n(now.end - t)) : "Finished: this stays up while it plays");
@@ -335,6 +340,8 @@ function play() {
   const old = $("ong13").firstChild;
   if (old && old.src) URL.revokeObjectURL(old.src);
   $("ong13").replaceChildren(make("img", "", { src: URL.createObjectURL(picture), alt: "The opening on the G13" }));
+  started = performance.now();
+  if (lowRes) return;
   $("onphone").onload = () => { $("onphone").style.visibility = previewing ? "" : "hidden"; };
   $("onphone").src = "/preview" + previewing + "&play=" + Date.now();
 }

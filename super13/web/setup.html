@@ -14,6 +14,7 @@
   <p id="message" role="status" hidden></p>
   <div id="form" hidden>
     <section><h2>Displays</h2><div id="displays"></div>
+      <label class="row"><span>8-bit always<small>Every display uses the G13’s black and white, low-resolution pictures</small></span><input type="checkbox" data-set="eight_bit"></label>
       <label class="row"><span>Blank the displays when Super13 stops</span><input type="checkbox" data-set="clear_on_exit"></label>
     </section>
     <section><h2>Phone over USB</h2>
@@ -63,8 +64,8 @@
   <h2 id="previewname"></h2>
   <p class="note" id="previewtitle"></p>
   <div id="countdown"><p><span id="step"></span><span id="remaining"></span></p><div id="steps"></div></div>
-  <h3>Phone</h3><iframe id="onphone" title="The opening on a phone"></iframe>
-  <h3>G13</h3><div id="ong13"></div>
+  <h3 id="phonename">Phone</h3><iframe id="onphone" title="The opening on a phone"></iframe>
+  <h3 id="g13name">G13</h3><div id="ong13"></div>
   <div class="controls"><button id="replay">Play again</button><button id="close" class="plain">Close</button></div>
 </dialog>
 </body>

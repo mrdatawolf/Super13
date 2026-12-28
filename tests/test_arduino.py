@@ -11,7 +11,7 @@ from unittest import mock
 
 from PIL import Image, ImageChops, ImageDraw
 
-from super13 import config
+from super13 import config, workers
 from super13.displays import arduino
 from super13.screens import COLOR_SCREENS, SCREENS
 from super13.screens.coloreffects import EFFECTS
@@ -345,6 +345,25 @@ class ColorScreensTest(unittest.TestCase):
         self.play("Film")
         screen.render(20)
         self.assertLessEqual(screen.next_update(25.9), 0.1001)
+
+    def test_eight_bit_enlarges_the_g13s_picture(self):
+        shown = []
+        self.settings["displays"] = {"a": {**config.DISPLAY_DEFAULTS, "type": "arduino"}}
+        self.play("Some Film")
+        w = workers.PictureWorker("a", self.settings, self.sources)
+        with mock.patch.multiple(w.display, open=mock.Mock(), show=shown.append, where=lambda: ""), \
+                mock.patch.object(workers, "log"):
+            for on in (True, False):
+                w._load({**self.settings, "eight_bit": on}, self.sources)
+                w._step(10.0)
+        low, color = shown
+        self.assertEqual((low.mode, low.size, color.size), ("RGB", SIZE, SIZE))
+        self.assertEqual({c for _, c in low.getcolors()}, {(0, 0, 0), (255, 255, 255)})
+        self.assertGreater(len(color.getcolors(1 << 20)), 2)
+        top = (320 - 43 * 3) // 2
+        self.assertTrue(top <= low.getbbox()[1] and low.getbbox()[3] <= top + 43 * 3)
+        small = low.crop((0, top, 480, top + 129)).resize((160, 43), Image.NEAREST)
+        self.assertEqual(small.resize((480, 129), Image.NEAREST).tobytes(), low.crop((0, top, 480, top + 129)).tobytes())
 
     def test_phone_code_is_dark_on_light(self):
         img = PhoneCodeScreen("192.168.1.2", 5000, SIZE, True).render(0)

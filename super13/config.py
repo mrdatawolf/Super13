@@ -48,6 +48,7 @@ DEFAULTS = {
     # missing, so a config from before this setting counts as set up.
     "first_run": False,
     "clear_on_exit": True,     # blank the displays when super13 stops
+    "eight_bit": False,        # the G13's black and white pictures on every display
     "web": {
         "port": 5000,
         "settings": False,     # the settings page; first_run also turns it on
@@ -116,6 +117,7 @@ COMMENTS = {
     "screen": "auto | clock | nowplaying | stats  (auto: now playing while a player is active, else idle)",
     "idle": "clock | stats | both  (both: taking turns)",
     "clear_on_exit": "blank the displays when super13 stops",
+    "eight_bit": "use the G13's black and white, low-resolution pictures on every display",
     "type": "g13 | arduino | razer | redragon | file | web",
     "device": "empty finds the G13 or Arduino; for file, the PNG to write; not used by web",
     "brightness": "the G13's light is raised to this, up to 255, while an easter egg opens; 0 leaves it alone; not used by the others",

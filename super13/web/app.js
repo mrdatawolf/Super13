@@ -257,6 +257,28 @@ function drawStats() {
   });
 }
 
+// The G13's picture, for the 8-bit setting.
+function drawPixels() {
+  const { width, height, bits } = state.lcd, canvas = $("pixels");
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  const packed = atob(bits), across = Math.ceil(width / 8), pen = canvas.getContext("2d");
+  const img = pen.createImageData(width, height), out = new Uint32Array(img.data.buffer);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      out[y * width + x] = packed.charCodeAt(y * across + (x >> 3)) & 128 >> (x & 7) ? 0xffffffff : 0xff000000;
+  pen.putImageData(img, 0, 0);
+  // A whole number of the screen's own pixels for each, so they're all the same size.
+  const box = getComputedStyle($("shift")), dots = devicePixelRatio || 1;
+  const room = innerWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight);
+  const scale = Math.max(1, Math.floor(Math.min(room / width, innerHeight * 0.9 / height) * dots)) / dots;
+  canvas.style.width = `${width * scale}px`;
+  canvas.style.height = `${height * scale}px`;
+  show($("controls"), !!state.media);
+  $("controls").classList.toggle("away", state.busy);
+  if (state.media) $("playicon").setAttribute("d", state.media.status === "Playing" ? PAUSE : PLAY);
+}
+
 function drawPlaying() {
   const m = state.media;
   setText($("corner"), clockText(false)[0]);
@@ -276,7 +298,7 @@ function drawPlaying() {
 
 function frame() {
   let busy = false;
-  if (state) {
+  if (state && !state.lcd) {
     const playing = state.screen === "nowplaying";
     show($("clock"), state.screen === "clock");
     show($("stats"), state.screen === "stats");
@@ -296,6 +318,7 @@ function frame() {
 }
 
 function resize() {
+  if (state && state.lcd) return drawPixels();
   if (state && state.media) drawPanel(state.media.panel);
   fitOpening();
 }
@@ -303,7 +326,17 @@ function resize() {
 function take(message) {
   state = message;
   heard = seconds();
-  show($("playing"), state.screen === "nowplaying");
+  const low = !!state.lcd;
+  show($("lcd"), low);
+  if (low) {
+    if (!$("lcd").contains($("controls"))) $("lcd").append($("controls"));
+    for (const id of ["clock", "stats", "playing", "opening"]) show($(id), false);
+    drawPixels();
+  } else {
+    if ($("lcd").contains($("controls"))) $("times").after($("controls"));
+    $("controls").classList.remove("away");
+    show($("playing"), state.screen === "nowplaying");
+  }
   drawPanel(state.media && state.media.panel);
   setOpening(state.opening);
   if (state.code) {

@@ -86,6 +86,7 @@ def _choose(path, label, title):
 def phone(site, label, title):
     """The message that makes the phone page play an opening."""
     settings, title, label = _choose(site.service.config_path, label, title)
+    settings["eight_bit"] = False       # the page shows the G13's picture for that
     settings["displays"] = {"preview": {**config.DISPLAY_DEFAULTS, "type": "web"}}
     state = {"player": "", "status": "Playing", "title": title, "file": "", "position": 0.0,
              "length": 3000.0}

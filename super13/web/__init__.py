@@ -3,9 +3,11 @@
 """A display that is a web page, for phones and tablets.
 
 The page gets live data and draws itself, so it can use the whole screen and
-colour, and has controls. server.py passes the data on; setup.py is the
+colour, and has controls. With the `eight_bit` setting it gets finished
+pictures instead, the same as the G13's. server.py passes the data on; setup.py is the
 settings page.
 """
+import base64
 import hashlib
 import io
 import os
@@ -15,11 +17,11 @@ import time
 from datetime import datetime
 
 from .. import __version__, openings, pictures, qr
-from ..screens import idle_screen
+from ..screens import LOW_RES, SCREENS, idle_screen, pick
 from ..screens.transitions import SHOUT_AT, TRANSITIONS
 from ..sources.media import POLL_TIME
 from ..sources.stats import degrees
-from ..workers import WORKERS, Worker, log
+from ..workers import MIN_FRAME, WORKERS, Worker, log
 
 GONE = 25.0             # a page that hasn't checked in for this long isn't open
 MAX_PAGES = 40
@@ -58,6 +60,7 @@ class WebWorker(Worker):
         self._playing_id = None
         self._opening = None        # (id, when it started)
         self._waiting = False       # for the track to start playing, to start its opening
+        self._screens = {}          # used only for eight_bit
 
     # ---------------------------------------------- the worker thread
 
@@ -68,19 +71,41 @@ class WebWorker(Worker):
         self._art_for = {}
         self.art = {}
         self._playing_id = None     # show the opening again, as other displays do
+        old, self._screens = self._screens, {
+            name: cls(settings, LOW_RES, sources) for name, cls in SCREENS.items()
+        } if settings["eight_bit"] else {}
+        for s in old.values():
+            s.close()
 
     def _step(self, now):
         if not self.is_open:
             self.is_open = True
             self._last_error = None
-        state = self._look(now)
+        if self._screens:
+            state, delay = self._draw(now)
+        else:
+            state, delay = self._look(now), POLL_TIME
         self._showing(state["screen"])
         if self._differs(state):
             with self.changed:
                 self._state = state
                 self.revision += 1
                 self.changed.notify_all()
-        return POLL_TIME
+        return delay
+
+    def _draw(self, now):
+        """(what the page needs to know, seconds until it may change) when it
+        shows a picture drawn here."""
+        screen = pick(self._screens, self.mode, self.options, now)
+        img = screen.render(now)
+        playing = screen.state if screen.name == "nowplaying" else None
+        return {
+            "version": PAGE_VERSION, "screen": screen.name, "code": self._code(),
+            "lcd": {"width": img.width, "height": img.height,     # a bit for each pixel; rows start on a new byte
+                    "bits": base64.b64encode(img.tobytes()).decode()},
+            "media": {"status": playing["status"]} if playing else None,
+            "opening": None, "busy": screen.opening(now), "_position": None,
+        }, max(screen.next_update(now), MIN_FRAME)
 
     def _look(self, now):
         """Everything the page needs to know. Keys starting with _ are for

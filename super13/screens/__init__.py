@@ -10,6 +10,8 @@ from .stats import StatsScreen
 
 SCREENS = {cls.name: cls for cls in (ClockScreen, NowPlayingScreen, StatsScreen)}
 
+LOW_RES = (160, 43)     # the size SCREENS are laid out for, and drawn at for eight_bit
+
 # What "auto" mode tries, in order, before a display's idle screens.
 AUTO_ORDER = ["nowplaying"]
 
@@ -24,4 +26,14 @@ def idle_screen(options, now):
     return turns[int(now // IDLE_TURN) % len(turns)]
 
 
-__all__ = ["Screen", "SCREENS", "COLOR_SCREENS", "AUTO_ORDER", "IDLE", "idle_screen"]
+def pick(screens, mode, options, now):
+    """The one of screens, by name, that a display should show."""
+    if mode != "auto":
+        return screens[mode]
+    for name in AUTO_ORDER:
+        if screens[name].wants_focus(now):
+            return screens[name]
+    return screens[idle_screen(options, now)]
+
+
+__all__ = ["Screen", "SCREENS", "COLOR_SCREENS", "AUTO_ORDER", "IDLE", "LOW_RES", "idle_screen", "pick"]

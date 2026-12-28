@@ -70,6 +70,7 @@ page and the commands rewrite the file, so comments of your own aren't kept.
 ```toml
 first_run = false       # true until setup is finished
 clear_on_exit = true
+eight_bit = false       # the G13's black and white pictures on every display
 
 [web]
 port = 5000             # for the phone page and the settings page
@@ -241,6 +242,14 @@ for full screen. It can also be turned on from the settings page.
 - **Port:** 5000, shared with the settings page. To change it, use the settings
   page or `super13 settings --port 5001`. If another program is using the port,
   `super13 status` says so.
+
+### 8-bit always
+
+If you like the G13's black and white, low-resolution look better than color, turn
+on "8-bit always" in the settings page, or set `eight_bit = true` in the config.
+Phones, tablets and the Arduino screen then show the same pictures as the G13,
+enlarged with square pixels. The phone keeps its buttons, and keyboard and mouse
+lights keep their colors.
 
 ### Over USB
 

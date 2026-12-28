@@ -41,6 +41,14 @@ button svg { width: 50%; display: block; margin: auto; fill: currentColor; }
 #corner { position: absolute; top: 0; right: 0; color: var(--dim);
   font-size: min(4vw, 8vh); line-height: 1; font-variant-numeric: tabular-nums; }
 
+/* The G13's picture, for the 8-bit setting. */
+#lcd { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4vh; }
+#pixels { flex: none; image-rendering: pixelated; }
+#lcd #controls { margin: 0; }
+#lcd #controls.away { visibility: hidden; }
+#lcd button { border: max(3px, .8vmin) solid #fff; border-radius: 0; background: #000; color: #fff; }
+#lcd button:active { background: #fff; color: #000; }
+
 #stats { display: flex; flex-direction: column; gap: 3vh; }
 #stats header { display: flex; justify-content: space-between; color: var(--dim);
   font-size: min(4vw, 7vh); line-height: 1.1; font-variant-numeric: tabular-nums; }

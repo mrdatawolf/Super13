@@ -1,3 +1,4 @@
+import base64
 import http.client
 import io
 import json
@@ -254,6 +255,24 @@ class WebTest(WebBase):
         self.assertNotEqual(again, started)
         self.assertEqual(age, 0)
 
+    def test_eight_bit_sends_the_g13s_picture(self):
+        w = self.start({"match": "Moon", "splash": "/none"})
+        settings = {**w._settings, "eight_bit": True}
+        w.apply(settings, w._sources)
+        self.media.state = track("Moon")
+        for m in self.messages():
+            if m.get("lcd") and m["media"]:
+                break
+        self.assertEqual((m["screen"], m["media"]["status"], m["opening"]), ("nowplaying", "Playing", None))
+        self.assertEqual((m["lcd"]["width"], m["lcd"]["height"]), (160, 43))
+        img = Image.frombytes("1", (160, 43), base64.b64decode(m["lcd"]["bits"]))
+        self.assertTrue(img.getbbox())
+        w.apply({**settings, "eight_bit": False}, w._sources)
+        for m in self.messages():
+            if not m.get("lcd"):
+                break
+        self.assertEqual(m["media"]["title"], "Moon")
+
     def test_page_version_changes_with_any_page_file(self):
         def write(name, text):
             with open(os.path.join(self.dir, name), "w") as f:
@@ -364,8 +383,10 @@ class SetupTest(WebBase):
     def test_changes(self):
         self.run_service("first_run = true")
         status, body = self.post({"clock": {"seconds": False, "date_format": "%Y"},
-                                  "nowplaying": {"player": "vlc"}, "clear_on_exit": False})
+                                  "nowplaying": {"player": "vlc"}, "clear_on_exit": False, "eight_bit": True})
         self.assertEqual(status, 200)
+        self.assertIs(json.loads(body)["eight_bit"], True)
+        self.assertIs(config.load()[0]["eight_bit"], True)
         self.assertIn(["%Y", time.strftime("%Y")], json.loads(body)["date_formats"])
         c = config.load()[0]
         self.assertEqual((c["clock"]["seconds"], c["nowplaying"]["player"], c["clear_on_exit"]),
@@ -374,7 +395,7 @@ class SetupTest(WebBase):
         self.assertEqual(config.load()[0]["displays"]["g13"]["brightness"], 90)
         self.assertIs(config.load()[0]["displays"]["g13"]["dim_again"], True)
         before = open(config.CONFIG_PATH).read()
-        for bad in ({"clock": {"seconds": 1}}, {"clock": 1}, {"clock": {"x": 1}}, {"x": 1},
+        for bad in ({"clock": {"seconds": 1}}, {"clock": 1}, {"eight_bit": 1}, {"clock": {"x": 1}}, {"x": 1},
                     {"nowplaying": {"eggs": []}}, {"nowplaying": {"player": "a" * 100}},
                     {"nowplaying": {"player": "a\nb"}}, {"port": 80}, {"port": True}, {"port": "x"},
                     {"displays": {"new": {"enabled": True}}}, {"done": 1},

@@ -5,8 +5,10 @@ import sys
 import threading
 import time
 
+from PIL import Image
+
 from .displays import DISPLAYS
-from .screens import AUTO_ORDER, COLOR_SCREENS, IDLE, SCREENS, idle_screen
+from .screens import COLOR_SCREENS, IDLE, LOW_RES, SCREENS, pick
 from .screens.phonecode import PhoneCodeScreen
 
 MIN_FRAME = 0.04        # never redraw faster than this (25 fps)
@@ -15,6 +17,16 @@ DEVICE_RETRY = 2.0      # seconds between attempts to open a display
 
 def log(msg):
     print(f"super13: {msg}", file=sys.stderr, flush=True)
+
+
+def enlarge(img, size):
+    """A black and white picture in the middle of a color one of this size, as
+    large as it goes with every pixel a square of the same size."""
+    scale = max(1, min(size[0] // img.width, size[1] // img.height))
+    big = img.resize((img.width * scale, img.height * scale), Image.NEAREST)
+    out = Image.new("RGB", size)
+    out.paste(big.convert("RGB"), ((size[0] - big.width) // 2, (size[1] - big.height) // 2))
+    return out
 
 
 class Worker(threading.Thread):
@@ -171,7 +183,8 @@ class PictureWorker(Worker):
         self._tend(screen.opening(now))
         raw = (img.mode, img.tobytes())
         if raw != self._last:
-            self.display.show(img)
+            low_res = self.display.color and img.mode == "1"
+            self.display.show(enlarge(img, self.display.size) if low_res else img)
             self._last = raw
         return max(screen.next_update(now), MIN_FRAME)
 
@@ -186,9 +199,11 @@ class PictureWorker(Worker):
     def _load(self, settings, sources):
         self._clear_on_exit = settings["clear_on_exit"]
         self.display.options = settings["displays"][self.label]
+        color = self.display.color and not settings["eight_bit"]
+        size = LOW_RES if self.display.color and not color else self.display.size
         old, self._screens = self._screens, {
-            name: cls(settings, self.display.size, sources)
-            for name, cls in (COLOR_SCREENS if self.display.color else SCREENS).items()}
+            name: cls(settings, size, sources)
+            for name, cls in (COLOR_SCREENS if color else SCREENS).items()}
         for s in old.values():
             s.close()
 
@@ -198,13 +213,7 @@ class PictureWorker(Worker):
             if not code[1]():
                 return code[0]
             self._phone_code = None
-        mode = self.mode
-        if mode != "auto":
-            return self._screens[mode]
-        for name in AUTO_ORDER:
-            if self._screens[name].wants_focus(now):
-                return self._screens[name]
-        return self._screens[idle_screen(self.options, now)]
+        return pick(self._screens, self.mode, self.options, now)
 
     def _finish(self):
         if self.is_open and self._clear_on_exit:
