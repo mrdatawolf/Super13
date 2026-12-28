@@ -85,7 +85,8 @@ enabled = true
 screen = "auto"         # auto | clock | nowplaying | stats
 idle = "clock"          # when nothing is playing: clock | stats | both
 device = ""             # empty finds the G13
-brightness = 60         # the light behind its screen and keys: 0 (off) to 255
+brightness = 60         # its light is raised to this (up to 255) while an easter egg opens; 0 = never
+dim_again = false       # whether to put the light back as it was afterwards
 
 [displays.preview]      # a PNG file, for trying things without hardware
 type = "file"

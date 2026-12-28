@@ -46,12 +46,13 @@ def view(site):
     settings, problems = config.load(site.service.config_path)
     workers = dict(site.service.workers)
     displays = [{"name": name, "type": d["type"], "enabled": d["enabled"], "screen": d["screen"], "idle": d["idle"],
-                 "brightness": d["brightness"],
+                 "brightness": d["brightness"], "dim_again": d["dim_again"],
                  "status": _status(workers.get(name))} for name, d in settings["displays"].items()]
     for name, kind in OFFERED.items():
         if name not in settings["displays"] and not any(d["type"] == kind for d in displays):
             displays.append({"name": name, "type": kind, "enabled": False, "screen": "auto",
-                             "idle": "clock", "brightness": config.DISPLAY_DEFAULTS["brightness"], "status": "Off"})
+                             "idle": "clock", "brightness": config.DISPLAY_DEFAULTS["brightness"],
+                             "dim_again": config.DISPLAY_DEFAULTS["dim_again"], "status": "Off"})
     formats = list(dict.fromkeys([*DATE_FORMATS, settings["clock"]["date_format"]]))
     return {
         "version": __version__, "first_run": settings["first_run"], "problems": problems,
@@ -150,6 +151,8 @@ def _display(displays, name, options):
         displays[name] = {**config.DISPLAY_DEFAULTS, "type": OFFERED[name]}
     for key, value in options.items():
         if key == "enabled":
+            displays[name][key] = _checked(True, value, key)
+        elif key == "dim_again" and displays[name]["type"] == "g13":
             displays[name][key] = _checked(True, value, key)
         elif (key == "screen" and value in SCREEN_NAMES) or (
                 key == "idle" and value in list(IDLE)):

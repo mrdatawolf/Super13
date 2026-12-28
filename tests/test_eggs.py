@@ -174,10 +174,13 @@ class SequenceTest(unittest.TestCase):
                          self.art["franchise"][1].crop((0, 24, 160, 43)).tobytes())
         self.assertEqual(half.crop((0, 23, 160, 43)).tobytes(),
                          self.art["series"][1].crop((0, 0, 160, 20)).tobytes())
+        self.assertTrue(s.opening(25))
         for now in (26, 31.8):      # then the series for its full 6 seconds
             self.assertTrue(self.same(s.render(now), "series"))
         s.render(32.8)
         self.assertEqual(s.next_update(32.8), 0)    # the slide is unchanged
+        self.assertTrue(s.opening(32.8))
+        self.assertFalse(s.opening(40))
         self.play("Ahsoka S01E02")
         s.render(40)
         self.play("Ahsoka S01E02", status="Paused")

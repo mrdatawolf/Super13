@@ -29,38 +29,49 @@ def _call(path, iface, method, args=None):
 
 
 def _upower(level):
-    """Set every G13 light UPower knows of. Returns how many there were."""
-    found = 0
+    """The levels of the G13 lights UPower knows of, setting them to level
+    unless it's None."""
+    levels = []
     for path in _call(UPOWER_PATH, UPOWER, "EnumerateKbdBacklights")[0]:
         native = _call(path, "org.freedesktop.DBus.Properties", "Get",
                        GLib.Variant("(ss)", (KBD_IFACE, "NativePath")))[0]
-        if not os.path.basename(native).startswith(LIGHT):
-            continue
-        found += 1
-        if _call(path, KBD_IFACE, "GetBrightness")[0] != level:
-            _call(path, KBD_IFACE, "SetBrightness", GLib.Variant("(i)", (level,)))
-    return found
+        if os.path.basename(native).startswith(LIGHT):
+            levels.append(_call(path, KBD_IFACE, "GetBrightness")[0])
+            if level not in (None, levels[-1]):
+                _call(path, KBD_IFACE, "SetBrightness", GLib.Variant("(i)", (level,)))
+    return levels
 
 
 def _sysfs(level):
-    paths = glob.glob(f"{LEDS}/{LIGHT}*/brightness")
-    if not paths:
-        raise OSError("the G13's light wasn't found")
-    for path in paths:
+    levels = []
+    for path in glob.glob(f"{LEDS}/{LIGHT}*/brightness"):
         with open(path) as f:
-            now = int(f.read())
-        if now != level:
+            levels.append(int(f.read()))
+        if level not in (None, levels[-1]):
             with open(path, "w") as f:
                 f.write(str(level))
+    return levels
+
+
+def _lights(level=None):
+    levels = []
+    if Gio is not None:
+        try:
+            levels = _upower(level)
+        except GLib.Error:      # no UPower, or one too old for this
+            pass
+    levels = levels or _sysfs(level)
+    if not levels:
+        raise OSError("the G13's light wasn't found")
+    return levels
+
+
+def brightness():
+    """How bright the light is, 0 to 255. Raises OSError if that's unknown."""
+    return max(_lights())
 
 
 def set_brightness(level):
-    """Make the light this bright, 0 to 255, if it isn't already. Raises
-    OSError when that isn't possible."""
-    if Gio is not None:
-        try:
-            if _upower(level):
-                return
-        except GLib.Error:      # no UPower, or one too old for this
-            pass
-    _sysfs(level)
+    """Make the light this bright, 0 to 255. Raises OSError when that isn't
+    possible."""
+    _lights(level)

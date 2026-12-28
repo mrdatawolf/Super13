@@ -123,6 +123,9 @@ class NowPlayingScreen(Screen):
             return min(POLL_TIME, max(0.0, self._next_card - now))
         return min(POLL_TIME, super().next_update(now))
 
+    def opening(self, now):
+        return bool(self.state and self._cards) and now < self._cards[-1][0] + SLIDE_TIME
+
     @property
     def phase(self):
         """What the last render showed: "moving" (between pictures), "still"

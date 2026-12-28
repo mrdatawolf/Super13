@@ -39,25 +39,38 @@ class G13Test(unittest.TestCase):
                 if options.get("date", True):
                     self.assertIsNotNone(date_rows)
 
-    def test_light_is_kept_while_settling(self):
-        d = G13Display({**config.DISPLAY_DEFAULTS, "type": "g13"})
-        with mock.patch.object(g13hid, "LCD"), mock.patch.object(g13light, "set_brightness") as light:
+    def test_light_is_raised_for_openings(self):
+        level = [5]
+        d = G13Display({**config.DISPLAY_DEFAULTS, "type": "g13", "dim_again": True})
+        with mock.patch.object(g13hid, "LCD"), \
+                mock.patch.object(g13light, "brightness", lambda: level[0]), \
+                mock.patch.object(g13light, "set_brightness", lambda n: level.__setitem__(0, n)):
             d.open()
-            self.assertEqual(d.tend(100), 2)
-            light.assert_called_once_with(60)
-            d.tend(101)
+            for before, opening, after in ((5, False, 5), (5, True, 60), (60, True, 60), (60, False, 5),
+                                           (5, True, 60), (30, True, 30), (30, False, 30),  # changed by hand
+                                           (200, True, 200), (200, False, 200)):            # bright already
+                level[0] = before
+                d.tend(opening)
+                self.assertEqual(level[0], after)
+            level[0] = 5
+            d.tend(True)
+            d.close()       # stopped during an opening
+            self.assertEqual(level[0], 5)
+            d.options = {**d.options, "dim_again": False}
+            for opening in (True, False):
+                d.tend(opening)
+                self.assertEqual(level[0], 60)
+            level[0] = 5    # dimmed by the desktop, and the next opening raises it again
+            d.tend(True)
+            self.assertEqual(level[0], 60)
+
+    def test_light_failure_is_not_retried_every_frame(self):
+        d = G13Display({**config.DISPLAY_DEFAULTS, "type": "g13"})
+        with mock.patch.object(g13light, "brightness", side_effect=OSError("no")) as light:
+            with self.assertRaises(OSError):
+                d.tend(True)
+            d.tend(True)
             self.assertEqual(light.call_count, 1)
-            d.tend(102)
-            self.assertEqual(light.call_count, 2)
-            self.assertIsNone(d.tend(131))      # then it's up to the light key
-            self.assertEqual(light.call_count, 2)
-            d.options = {**d.options, "brightness": 90}
-            d.tend(200)
-            light.assert_called_with(90)
-            d.close()
-            d.open()                            # plugged in again
-            d.tend(300)
-            self.assertEqual(light.call_count, 4)
 
     def test_light_through_upower(self):
         levels = {"/a": 0, "/other": 5}
@@ -73,6 +86,7 @@ class G13Test(unittest.TestCase):
                 return ()
             return (levels[path],)
         with mock.patch.object(g13light, "_call", call):
+            self.assertEqual(g13light.brightness(), 0)
             g13light.set_brightness(60)
         self.assertEqual(levels, {"/a": 60, "/other": 5})
 

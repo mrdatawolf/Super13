@@ -366,15 +366,16 @@ class SetupTest(WebBase):
         c = config.load()[0]
         self.assertEqual((c["clock"]["seconds"], c["nowplaying"]["player"], c["clear_on_exit"]),
                          (False, "vlc", False))
-        self.assertEqual(self.post({"displays": {"g13": {"brightness": 90}}})[0], 200)
+        self.assertEqual(self.post({"displays": {"g13": {"brightness": 90, "dim_again": True}}})[0], 200)
         self.assertEqual(config.load()[0]["displays"]["g13"]["brightness"], 90)
+        self.assertIs(config.load()[0]["displays"]["g13"]["dim_again"], True)
         before = open(config.CONFIG_PATH).read()
         for bad in ({"clock": {"seconds": 1}}, {"clock": 1}, {"clock": {"x": 1}}, {"x": 1},
                     {"nowplaying": {"eggs": []}}, {"nowplaying": {"player": "a" * 100}},
                     {"nowplaying": {"player": "a\nb"}}, {"port": 80}, {"port": True}, {"port": "x"},
                     {"displays": {"new": {"enabled": True}}}, {"done": 1},
                     {"displays": {"g13": {"device": "/etc/x"}}},
-                    {"displays": {"g13": {"brightness": 256}}}, {"displays": {"g13": {"brightness": True}}},
+                    {"displays": {"g13": {"brightness": 256}}}, {"displays": {"g13": {"dim_again": 1}}}, {"displays": {"g13": {"brightness": True}}},
                     {"displays": {"g13": {"screen": "x"}}}, {"displays": {"g13": {"screen": []}}},
                     {"clock": {"seconds": True}, "x": 1}):
             status, body = self.post(bad)

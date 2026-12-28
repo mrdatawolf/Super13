@@ -164,25 +164,23 @@ class PictureWorker(Worker):
             self.is_open = True
             self._last = self._last_error = None
             log(f"{self.label}: writing to {self.display.where()}")
-        tend = self._tend(now)
         screen = self._pick(now)
         self._showing(screen.name)
         img = screen.render(now)
+        self._tend(screen.opening(now))
         raw = (img.mode, img.tobytes())
         if raw != self._last:
             self.display.show(img)
             self._last = raw
-        due = screen.next_update(now)
-        return max(due if tend is None else min(due, tend), MIN_FRAME)
+        return max(screen.next_update(now), MIN_FRAME)
 
-    def _tend(self, now):
+    def _tend(self, opening):
         try:
-            return self.display.tend(now)
+            self.display.tend(opening)
         except Exception as e:
             if str(e) != self._tend_error:      # say it once
                 self._tend_error = str(e)
                 log(f"{self.label}: {e}")
-            return DEVICE_RETRY
 
     def _load(self, settings, sources):
         self._clear_on_exit = settings["clear_on_exit"]

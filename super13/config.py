@@ -26,7 +26,8 @@ DISPLAY_DEFAULTS = {
     "screen": "auto",          # auto | clock | nowplaying | stats
     "idle": "clock",           # what auto shows when nothing is playing: clock | stats | both
     "device": "",              # empty = find it (g13, arduino); the PNG to write (file); unused (web)
-    "brightness": 60,          # the G13's light, 0 (off) to 255; unused by the others
+    "brightness": 60,          # the G13's light during easter-egg openings, 0 to 255
+    "dim_again": False,        # put the G13's light back as it was after an opening
 }
 
 # One [modules.NAME] table, for changing an easter-egg module without editing
@@ -114,7 +115,8 @@ COMMENTS = {
     "clear_on_exit": "blank the displays when super13 stops",
     "type": "g13 | arduino | file | web",
     "device": "empty finds the G13 or Arduino; for file, the PNG to write; not used by web",
-    "brightness": "0 (off) to 255, for the light behind the G13's screen and keys; not used by the others",
+    "brightness": "the G13's light is raised to this, up to 255, while an easter egg opens; 0 leaves it alone; not used by the others",
+    "dim_again": "after the opening, put the G13's light back as it was",
     "player": 'MPRIS player name such as "vlc"; empty means whichever is playing',
     "show_paused": "in auto mode, keep showing a paused player instead of the clock",
     "match": "text to look for in the title or file name (case-insensitive)",

@@ -114,6 +114,10 @@ class Screen:
         """Return a PIL image of width x height. now is time.monotonic()."""
         raise NotImplementedError
 
+    def opening(self, now):
+        """Whether an easter egg's opening is playing, as of the last render."""
+        return False
+
     def next_update(self, now):
         """Seconds until this screen's picture may change. Default: the next
         wall-clock second, which suits anything that shows the time."""

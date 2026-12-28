@@ -151,15 +151,15 @@ class ServiceTest(unittest.TestCase):
         self.assertTrue(wait_for(lambda: d.shown > before))
 
     def test_tending(self):
-        def tend(d, now):
+        def tend(d, opening):
             self.assertTrue(d.opened)
-            tended.append((d.options["brightness"], d.shown))
+            tended.append((d.options["brightness"], d.shown, opening))
             raise OSError("no light")
         tended = []
         with mock.patch.object(FakeDisplay, "tend", tend):
             s = self.start("[displays.a]\ntype = 'fake'\n")
             self.assertTrue(wait_for(lambda: FakeDisplay.made and FakeDisplay.made[0].shown))
-            self.assertEqual(tended[0], (60, 0))        # before the first picture
+            self.assertEqual(tended[0], (60, 0, False)) # before the first picture
             self.write("[displays.a]\ntype = 'fake'\nbrightness = 200\n")
             s.check_config()
             self.assertTrue(wait_for(lambda: tended[-1][0] == 200))

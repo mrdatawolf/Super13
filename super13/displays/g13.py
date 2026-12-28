@@ -4,12 +4,6 @@
 from . import g13hid, g13light
 from .base import Display
 
-# The desktop sets keyboard lights too, as it starts or when one is plugged in,
-# so ours is checked for a while after opening. Later changes are left alone:
-# they're likely to be the person using the G13's light key.
-SETTLE_TIME = 30.0
-SETTLE_CHECK = 2.0
-
 
 class G13Display(Display):
     type = "g13"
@@ -18,24 +12,31 @@ class G13Display(Display):
     def __init__(self, options):
         super().__init__(options)
         self.lcd = None
-        self._light = None          # the brightness last asked for
-        self._settled = None        # when to stop checking it
-        self._next_check = 0.0
+        self._opening = False
+        self._raised = None         # (level before, level we set), while it's raised
 
     def open(self):
         self.lcd = g13hid.LCD(self.options["device"] or None)
-        self._light = None
 
-    def tend(self, now):
-        level = self.options["brightness"]
-        if level != self._light:
-            self._light, self._settled, self._next_check = level, now + SETTLE_TIME, now
-        if now > self._settled:
-            return None
-        if now >= self._next_check:
-            self._next_check = now + SETTLE_CHECK
+    def tend(self, opening):
+        """Raise the light for an easter egg's opening. With dim_again, put it
+        back afterwards."""
+        if opening == self._opening:
+            return
+        self._opening = opening     # first, so that a failure isn't retried on every frame
+        if not opening:
+            self._lower()
+            return
+        before, level = g13light.brightness(), self.options["brightness"]
+        if before < level:
             g13light.set_brightness(level)
-        return self._next_check - now
+            self._raised = before, level
+
+    def _lower(self):
+        raised, self._raised = self._raised, None
+        # If it isn't as we left it, someone has chosen another level since.
+        if raised and self.options["dim_again"] and g13light.brightness() == raised[1]:
+            g13light.set_brightness(raised[0])
 
     def show(self, img):
         self.lcd.show(img)
@@ -44,6 +45,11 @@ class G13Display(Display):
         self.lcd.show(g13hid.new_image())
 
     def close(self):
+        self._opening = False
+        try:
+            self._lower()
+        except OSError:
+            pass                    # unplugged
         if self.lcd is not None:
             lcd, self.lcd = self.lcd, None
             lcd.close()

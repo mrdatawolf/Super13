@@ -83,8 +83,12 @@ function drawDisplays(s) {
         // Left empty, it goes back to the usual brightness.
         light.onchange = () => save({ displays: { [d.name]: { brightness: light.value === "" ? 60 : Number(light.value) } } });
         const bright = make("label", "", { className: "row sub" });
-        bright.append(make("span", "Brightness of its screen and keys, 0 (off) to 255"), light);
-        both.append(bright);
+        bright.append(make("span", "Brighten to this for easter eggs, up to 255 (0 for never)"), light);
+        const dim = make("input", "", { type: "checkbox", className: "dim" });
+        dim.onchange = () => save({ displays: { [d.name]: { dim_again: dim.checked } } });
+        const again = make("label", "", { className: "row sub" });
+        again.append(make("span", "Dim it again after the easter egg"), dim);
+        both.append(bright, again);
       }
       return both;
     }));
@@ -101,6 +105,9 @@ function drawDisplays(s) {
     if (light) {
       if (document.activeElement !== light) light.value = d.brightness;
       light.parentNode.hidden = !d.enabled;
+      const dim = row.querySelector(".dim");
+      dim.checked = d.dim_again;
+      dim.parentNode.hidden = !d.enabled || !d.brightness;
     }
     const text = d.enabled && d.status === "Off" ? "Starting" : d.status;
     if (status.dataset.text !== text + s.address) {
