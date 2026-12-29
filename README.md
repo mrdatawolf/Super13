@@ -8,6 +8,13 @@ Super13 can run several displays at once, each with its own screen.
 a web page display for phones, a color screen on an Arduino Uno, and PC stats on
 all of them. Other USB LCDs come next.
 
+![A slide show of the settings page, the clock, PC stats and now playing, then easter-egg transitions on a phone and on the G13](docs/slideshow.gif)
+
+The film and show modules pictured are the author's own and aren't included; only
+[Moon Snails](examples/MoonSnails) is. They're shown as examples of what a
+[module](MODULES.md) can do. Names and logos belong to their owners, who have no
+connection with Super13.
+
 ## Install
 
 You need Linux 6.19 or later (for the kernel's G13 driver), Python 3.11 or
