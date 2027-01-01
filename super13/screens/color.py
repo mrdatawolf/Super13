@@ -203,8 +203,9 @@ class ColorNowPlaying(ColorScreen):
             return
         self._playing_id = playing
         self._cards, self._shouting = [], None
-        self._waiting = self.state["status"] != "Playing"   # it may still be loading
-        if not egg or self._waiting:
+        quiet = self.state.get("quiet")
+        self._waiting = self.state["status"] != "Playing" and not quiet     # it may still be loading
+        if not egg or self._waiting or quiet:
             return
         words, at = egg["shout"], SHOUT_AT.get(egg["transition"])
         room = self.width - 24, self.height - 24
@@ -332,7 +333,7 @@ class ColorNowPlaying(ColorScreen):
             end = left + round(wide * max(0.0, pos or 0.0) / length)
             if end - left >= 9:
                 d.rounded_rectangle((left, 210, end, 219), 4, fill=ACCENT)
-        times = fmt_time(pos) + (f" / {fmt_time(length)}" if length else "")
+        times = fmt_time(pos) + (" played" if st.get("game") else f" / {fmt_time(length)}" if length else "")
         d.text((left, 245), times, font=self.font(24), fill=INK, anchor="lm")
         if st["status"] == "Playing":
             if length and pos is not None:

@@ -103,7 +103,7 @@ class WebWorker(Worker):
             "version": PAGE_VERSION, "screen": screen.name, "code": self._code(),
             "lcd": {"width": img.width, "height": img.height,     # a bit for each pixel; rows start on a new byte
                     "bits": base64.b64encode(img.tobytes()).decode()},
-            "media": {"status": playing["status"]} if playing else None,
+            "media": {"status": playing["status"]} if playing and not playing.get("game") else None,
             "opening": None, "busy": screen.opening(now), "_position": None,
         }, max(screen.next_update(now), MIN_FRAME)
 
@@ -131,7 +131,8 @@ class WebWorker(Worker):
         entry, name = openings.find(self._entries, media)
         playing = openings.playing_id(media, entry)
         if playing != self._playing_id:
-            self._playing_id, self._waiting = playing, True
+            self._playing_id, self._waiting = playing, not media.get("quiet")
+            self._opening = None
         if self._waiting:
             # A player can say "Paused" while it's still loading. Once started,
             # an opening carries on through any pause, for the same reason.
@@ -145,7 +146,7 @@ class WebWorker(Worker):
             panel = letters or self._picture(entry["logo"])
             shown = [self._picture(entry[k]) for k in ("intro", "splash")]
             shown = [p for p in shown if p] + ([letters] if name else [])
-            if shown and not self._waiting:
+            if shown and self._opening and not self._waiting:
                 seconds = max(0.0, entry["splash_seconds"])
                 _, length = TRANSITIONS.get(entry["transition"], (None, 0.0))
                 state["opening"] = {
@@ -160,7 +161,7 @@ class WebWorker(Worker):
         if panel:
             pattern = openings.match_pattern(name) if name else entry["pattern"]
         state["media"] = {"title": openings.shown_title(media, pattern), "status": media["status"], "length": media["length"],
-                          "panel": panel}
+                          "panel": panel, "game": bool(media.get("game"))}
         state["_position"], state["_at"] = media["position"], polled_at
         return state
 

@@ -78,17 +78,7 @@ class NowPlayingScreen(Screen):
             if e["transition"] and e["transition"] not in TRANSITIONS:
                 print(f"nowplaying: {e['match']}: unknown transition {e['transition']!r} "
                       f"(choose from: {', '.join(TRANSITIONS)})", file=sys.stderr, flush=True)
-            pw = max(8, min(self.width - 60, e["panel_width"]))
-            self.eggs.append({
-                **openings.prepare(e),
-                "transition": TRANSITIONS.get(e["transition"]),
-                "shout": e["shout"], "shout_at": SHOUT_AT.get(e["transition"]),
-                "intro": load_egg_image(e["intro"], (self.width, self.height), "intro", size),
-                "logo": load_egg_image(e["logo"], (pw, self.height), "logo", size),
-                "splash": load_egg_image(e["splash"], (self.width, self.height), "splash", size),
-                "splash_seconds": max(0.0, e["splash_seconds"]),
-                "panel_width": pw,
-            })
+            self.eggs.append(self._ready(e))
         self.state = None
         self._polled_at = 0.0
         self._track = None          # (title, file) of the track last drawn
@@ -104,6 +94,20 @@ class NowPlayingScreen(Screen):
         # Drawing text is slow, so what was drawn last is kept while it's right.
         self._title = None          # (text, image)
         self._details = None        # (what it shows, image, width left for the title)
+
+    def _ready(self, e):
+        """An entry with its pictures loaded."""
+        size, pw = (self.width, self.height), max(8, min(self.width - 60, e["panel_width"]))
+        return {
+            **openings.prepare(e),
+            "transition": TRANSITIONS.get(e["transition"]),
+            "shout": e["shout"], "shout_at": SHOUT_AT.get(e["transition"]),
+            "intro": load_egg_image(e["intro"], size, "intro", size),
+            "logo": load_egg_image(e["logo"], (pw, self.height), "logo", size),
+            "splash": load_egg_image(e["splash"], size, "splash", size),
+            "splash_seconds": max(0.0, e["splash_seconds"]),
+            "panel_width": pw,
+        }
 
     def _poll(self, now):
         self.state, self._polled_at = self.sources.media.get(now)
@@ -146,6 +150,8 @@ class NowPlayingScreen(Screen):
 
     def _find_egg(self, st):
         egg, name = openings.find(self.eggs, st)
+        if egg and egg is st.get("egg"):
+            egg = self._ready(egg)      # a game's, so it wasn't known in advance
         if not name:
             return egg
         return {**egg,
@@ -207,7 +213,7 @@ class NowPlayingScreen(Screen):
             self._egg = self._find_egg(st)
             playing_id = openings.playing_id(st, self._egg)
             if playing_id != self._playing_id:
-                self._playing_id, self._waiting = playing_id, True
+                self._playing_id, self._waiting = playing_id, not st.get("quiet")
                 self._cards, self._shouting = [], None
         if self._waiting and st["status"] == "Playing":     # it may have been loading
             self._waiting = False
@@ -301,7 +307,7 @@ class NowPlayingScreen(Screen):
         # Everything but the title. It changes about once a second, while a
         # scrolling title moves many times.
         shows = (x0, clock_text(self.twelve) if self.show_clock else None, st["status"],
-                 fmt_time(pos), fmt_time(length),
+                 fmt_time(pos), None if st.get("game") else fmt_time(length),
                  f"-{fmt_time(length - pos)}" if timed else None,
                  int((self.width - x0 - 4) * min(1.0, max(0.0, pos / length))) if timed else 0)
         if self._details is None or self._details[0] != shows:
@@ -350,13 +356,15 @@ class NowPlayingScreen(Screen):
             title_w = bx - 3 - x0
 
         # Status icon, elapsed / total, and remaining time when it fits.
-        ty = 18
+        ty = 18 if total else 24        # a game has no progress bar to leave room for
         draw_icon(d, x0 + 1, ty + 1, status)
         tx = x0 + 12
         # Narrow layouts: drop the spaces, then use a smaller font.
         for left, font in ((f"{elapsed} / {total}", self.time_font),
                            (f"{elapsed}/{total}", self.time_font),
-                           (f"{elapsed}/{total}", self.small_font)):
+                           (f"{elapsed}/{total}", self.small_font)) if total else (
+                               (f"{elapsed} played", self.time_font),
+                               (f"{elapsed} played", self.small_font)):
             if tx + d.textlength(left, font=font) <= self.width - 1:
                 break
         d.text((tx, ty + (2 if font is self.small_font else 0)), left, font=font, fill=1)
@@ -367,6 +375,8 @@ class NowPlayingScreen(Screen):
             if x - left_end >= 6:
                 d.text((x, ty), remaining, font=self.time_font, fill=1)
 
+        if not total:
+            return img, title_w
         # Progress bar.
         by0, by1 = self.height - 8, self.height - 2
         d.rectangle([x0, by0, self.width - 1, by1], outline=1)

@@ -168,6 +168,7 @@ class State:
 
 class MouseWorker(LightWorker):
     type = "redragon"
+    plain_games = False     # they would use up the day's openings
 
     def __init__(self, name, settings, sources):
         super().__init__(name, settings, sources)

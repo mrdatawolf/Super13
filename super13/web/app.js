@@ -283,14 +283,14 @@ function drawPlaying() {
   const m = state.media;
   setText($("corner"), clockText(false)[0]);
   setText($("title"), m ? m.title : state.note || "Nothing playing");
-  show($("bar"), !!m);
+  show($("bar"), !!m && !m.game);
   show($("times"), !!m);
-  show($("controls"), !!m);
+  show($("controls"), !!m && !m.game);
   if (!m) return;
   let position = m.position;
   if (position !== null && m.status === "Playing") position += seconds() - heard;
   if (m.length) position = position === null ? null : Math.min(position, m.length);
-  setText($("elapsed"), `${duration(position)} / ${duration(m.length)}`);
+  setText($("elapsed"), m.game ? `${duration(position)} played` : `${duration(position)} / ${duration(m.length)}`);
   setText($("left"), m.length && position !== null ? `-${duration(m.length - position)}` : "");
   $("fill").style.width = m.length && position !== null ? `${position / m.length * 100}%` : "0";
   $("playicon").setAttribute("d", m.status === "Playing" ? PAUSE : PLAY);

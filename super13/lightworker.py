@@ -27,6 +27,7 @@ class Opening:
 
 class LightWorker(Worker):
     shows_pictures = False
+    plain_games = True      # whether to join in for games that have no module
     resting = False         # whether it's leaving easter eggs alone for now
 
     def __init__(self, name, settings, sources):
@@ -81,11 +82,12 @@ class LightWorker(Worker):
         entry, name = openings.find(self._entries, media)
         playing = openings.playing_id(media, entry)
         if playing != self._playing_id:
-            self._playing_id, self._waiting = playing, True
+            self._playing_id, self._waiting = playing, not media.get("quiet")
             self._end()
         if self._waiting and media["status"] == "Playing":     # it may have been loading
             self._waiting = False
-            self._opening = self._plan(entry, name, now) if entry else None
+            wanted = entry and (self.plain_games or entry is not media.get("egg"))
+            self._opening = self._plan(entry, name, now) if wanted else None
 
     def _plan(self, entry, name, now):
         count = bool(name) + sum(bool(entry[k]) and os.path.isfile(os.path.expanduser(entry[k]))

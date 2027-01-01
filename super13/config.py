@@ -76,6 +76,10 @@ DEFAULTS = {
         "show_paused": True,   # in auto mode, keep showing a paused player
         "eggs": [],            # easter eggs: see EGG_DEFAULTS
     },
+    "steam": {
+        "enabled": True,       # an opening when a Steam game starts
+        "show_game": True,     # then show the game when no track is playing
+    },
 }
 
 # One [[nowplaying.eggs]] entry. When `match` appears in the title or file
@@ -125,6 +129,7 @@ COMMENTS = {
     "dim_again": "after the opening, put the G13's light back as it was",
     "player": 'MPRIS player name such as "vlc"; empty means whichever is playing',
     "show_paused": "in auto mode, keep showing a paused player instead of the clock",
+    "show_game": "while a Steam game runs and nothing else is playing, show its name and how long it's been played",
     "match": "text to look for in the title or file name (case-insensitive)",
     "titles": "more names to look for, separated by commas",
     "intro": "full-screen image shown before the splash, e.g. the franchise's",

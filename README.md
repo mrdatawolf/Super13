@@ -53,7 +53,7 @@ super13 g13 --help                # G13 test patterns, text, artwork, backlight
 ```
 
 The screens are `clock`, `nowplaying` and `stats`. `auto` shows now playing while
-a player is playing or paused. Otherwise it shows the display's `idle` choice:
+a player is playing or paused, or a [Steam game](#steam-games) is running. Otherwise it shows the display's `idle` choice:
 the clock, PC stats, or both in turn.
 
 ## Settings
@@ -113,6 +113,10 @@ fahrenheit = false
 player = ""             # e.g. "vlc"; empty means whichever is playing
 show_clock = true
 show_paused = true
+
+[steam]
+enabled = true          # an opening when a Steam game starts
+show_game = true        # then show the game while nothing else is playing
 ```
 
 Particular films and shows can have their own artwork: see
@@ -214,6 +218,25 @@ The settings page can do both too.
 
 See [G13.md](G13.md) for testing the G13's display, preparing artwork for it, and
 what else the kernel offers.
+
+## Steam games
+
+Starting a Steam game plays an opening on every display. If a
+[module](#modules) matches the game's name, it's used, just as for a film.
+Otherwise the opening is made from the artwork Steam already has on your
+computer: the game's wide background, then its logo. Games without a logo get
+their name in large letters.
+
+After that, the displays show the game and how long you've been playing. Music or
+a video that's playing comes back first, and the game is shown when it's paused. Both parts can be
+turned off in the settings page, or under `[steam]` in the config.
+
+- **Nothing is sent or changed:** it needs no Steam account details or internet,
+  and only reads Steam's files. Converted pictures are kept in `~/.cache/super13/steam`.
+- **Not official:** Steam doesn't announce games, so Super13 looks for its launcher
+  every two seconds. A Steam update could break that.
+- Games from elsewhere that you've added to Steam aren't recognized yet.
+- A Redragon mouse only joins in for games with a module, to save its few changes a day.
 
 ## PC stats
 
@@ -342,6 +365,7 @@ type = "redragon"
 | `super13/modules.py` | Loads easter-egg modules from `~/.config/super13/modules` (see [MODULES.md](MODULES.md)) |
 | `super13/pictures.py`, `svg.py` | Loading artwork; checking SVGs and drawing them in a limited process |
 | `super13/sources/` | Data collected once and shared by all displays |
+| `super13/sources/steam.py`, `playing.py` | Finds the Steam game and converts its artwork; chooses between it and the media player |
 | `super13/usb.py` | Connects Android phones over USB with `adb reverse` |
 | `super13/qr.py` | Draws the QR code for the phone's address |
 | `super13/control.py` | The control socket, `$XDG_RUNTIME_DIR/super13.sock` |

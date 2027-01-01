@@ -119,20 +119,21 @@ def prepare(entry):
 def find(prepared, state):
     """(the first entry that fits the track, the show's name to letter or
     None), or (None, None). Entries are in the order to try them, so the more
-    particular ones come first."""
+    particular ones come first. A game that none of them fits has its own."""
     text = normalize(f"{state['title']} {state['file']}")
     for e in prepared:
         listed = next((name for key, name in e["titles"] if key in text), None)
         if listed or e["match"] in text:
             name = (listed or series_name(state["title"], e["pattern"])) if e["series_card"] else None
             return e, name.upper() if name else None
-    return None, None
+    own = state.get("egg")
+    return own, own and own["name"]
 
 
 def playing_id(state, entry):
     """Changes when an opening should start again. Players may correct the
     title just after opening a file, which isn't a reason to."""
-    return state["file"] or state["title"], entry and entry["match"]
+    return state.get("game") or state["file"] or state["title"], entry and entry["match"]
 
 
 def timeline(count, seconds, transition=0.0):

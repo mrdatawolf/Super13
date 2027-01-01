@@ -36,6 +36,10 @@
       <label class="row"><span>Small clock in the corner</span><input type="checkbox" data-set="nowplaying.show_clock"></label>
       <label class="row"><span>Only follow this player<small>For example vlc. Leave empty for whichever is playing</small></span><input type="text" maxlength="80" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="any" data-set="nowplaying.player"></label>
     </section>
+    <section><h2>Steam games</h2>
+      <label class="row"><span>Play an opening when a game starts<small>From a module that matches its name, or else Steam’s own artwork</small></span><input type="checkbox" data-set="steam.enabled"></label>
+      <label class="row"><span>Show the game while you play<small>When no music or video is playing. Otherwise the clock or PC stats come back after the opening</small></span><input type="checkbox" data-set="steam.show_game"></label>
+    </section>
     <section id="eggs"><h2>Easter eggs</h2>
       <p class="note">Films and shows with their own opening. The number is how many seconds each full-screen picture stays up; clear it to go back to the module’s own.</p>
       <div id="modules"></div>
