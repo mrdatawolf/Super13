@@ -15,10 +15,11 @@ import math
 import random
 
 from .openings import SLIDE_TIME
-from .screens.transitions import (BREATHED, BREATH_TIME, BURNS, CHARGED, COOLED, CROSSING, CUTS, CUT_TIME, FALLS, FLARE, FLOATS,
-                                  GUST, GUST_TIME, KATANA_TIME, KICKS, MONTAGE_TIME, OPENS, PULL, SHOTS, SHOT_FROM, SHOT_TIME,
-                                  SLAMS, SLAM_TIME, SPUN, STAMPS, STOMPS, STORM_TIME, STRIKES, STUCK, SWEEPS, TEAR, THROW,
-                                  TRUNK_TIME, WRITTEN, _between, gust_wind, montage_stamp, trunk_lid, web_alone, written)
+from .screens.transitions import (BREATHED, BREATH_TIME, BURNS, CHARGED, COOLED, CROSSING, CRUMBLES, CUTS, CUT_TIME, FALLS, FLARE,
+                                  FLOATS, GUST, GUST_TIME, KATANA_TIME, KICKS, LANDS, MONTAGE_TIME, OPENS, OVERWRITE_TIME, PULL,
+                                  SHOTS, SHOT_FROM, SHOT_TIME, SLAMS, SLAM_TIME, SPUN, STAMPS, STAYS, STOMPS, STORM_TIME, STRIKES,
+                                  STUCK, SWEEPS, TEAR, THROW, TRUNK_TIME, WRITTEN, _between, gust_wind, montage_stamp, trunk_lid,
+                                  web_alone, written)
 
 FADE = 0.4              # seconds to fade in
 WHITE = (1.0, 1.0, 1.0)
@@ -299,8 +300,22 @@ def gust(x, y, s, t, color):
     return _mix(((0.12, 0.9, 0.15), grass), (red, max(line, spot)), (WHITE, 0.3 * wind * _twinkle(x, y, s) * (1 - line)))
 
 
+def overwrite(x, y, s, t, color):
+    """Keys go white one by one, mostly from the left, and fade to green."""
+    now, green = t * OVERWRITE_TIME, color or (0.0, 0.9, 0.35)
+    dim = 0.1 + 0.25 * _twinkle(x, y, s)
+    if now <= 0:
+        return _mix((green, dim))
+    chance = _chance("overwrite", round(x * 100), round(y * 100))[0]
+    age = now - (OVERWRITE_TIME - LANDS - STAYS - CRUMBLES - 0.1) * (0.62 * x + 0.38 * chance)
+    if age < 0:
+        return _mix((green, dim))
+    white = _part(age, 0, LANDS) * (1 - _part(age, LANDS + STAYS, LANDS + STAYS + CRUMBLES))
+    return _mix((WHITE, white), (green, (1 - white) * (0.45 + 0.15 * math.sin(s * 2 + y * 5))))
+
+
 EFFECTS = {f.__name__: f for f in (scroll, rain, lightning, blossoms, kunai, web, webbing, sand, speed, beam, pullback,
-                                  inscription, katana, trunk, montage, breath, gust)}
+                                  inscription, katana, trunk, montage, breath, gust, overwrite)}
 
 
 def frame(rows, columns, transition, s, start, length, end, color=None):

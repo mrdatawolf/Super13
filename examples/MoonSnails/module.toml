@@ -11,7 +11,7 @@ titles = "The Long Slither, Escargot Nights"
 series_card = true
 
 # How to get from the first picture to the second: scroll, rain, lightning, blossoms,
-# kunai, web, webbing, sand, speed, beam, pullback, inscription, katana, trunk, montage, breath, gust, or "" for a cut.
+# kunai, web, webbing, sand, speed, beam, pullback, inscription, katana, trunk, montage, breath, gust, overwrite, or "" for a cut.
 transition = "scroll"
 
 # How long each picture gets, in seconds.

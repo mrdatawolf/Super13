@@ -171,6 +171,7 @@ gets all of its own time.
 - `"montage"`: a taxi, a plane, a drink and a passport slam in one after the other, then a rubber stamp comes down and leaves the second.
 - `"breath"`: footsteps shake the first and stamp ゴジラ on it. Then a giant lizard comes up, its spines light up, and its breath burns through to the second.
 - `"gust"`: someone small floats in over the grass under an umbrella. The wind turns it inside out, then blows them and the first away.
+- `"overwrite"`: solid blocks land on everything there is to see, as on an old terminal, and crumble away in small pixels to leave the second.
 
 `titles` lists names that belong to the franchise even when `match` isn't in
 the title. Pausing shows `splash`. The first matching entry wins, so keep

@@ -162,6 +162,10 @@ FLIPS = (2.5, 2.7)                      # when the umbrella turns inside out
 FLOATS = ((0.3, -0.2, 0.3, 14), (1.4, 0.3, 0.56, -8), (2.4, 0.47, 0.44, 6), (2.5, 0.47, 0.44, 6), (2.75, 0.46, 0.5, -16),
           (3.0, 0.48, 0.48, 10), (3.7, 1.3, 0.0, 60), (5.4, 1.3, 0.0, 60))
 
+OVERWRITE_TIME = 4.2    # seconds for a terminal to write over it all
+# Seconds for a block to land, how long it stays, and to crumble. web/overwrite.js has the same ones.
+LANDS, STAYS, CRUMBLES = 0.16, 0.16, 0.7
+
 CAR = ((1, ((232, 200), (240, 140), (345, 122), (430, 62), (530, 36), (640, 30), (760, 46), (860, 88), (940, 138),
             (1080, 160), (1160, 194), (1200, 256), (1212, 304), (1250, 364), (1235, 380), (1040, 404), (812, 412),
             (655, 388), (345, 350), (234, 322))),
@@ -1660,6 +1664,75 @@ def gust(img, old, new, t):
     _paste_tones(img, view)
 
 
+# ------------------------------------------------------------------ overwrite
+
+def overwrite_grid(width, height):
+    """(columns, rows) of blocks. They're a little taller than wide, as letters are."""
+    high = height / 2 if width > 2.6 * height else min(width, height) / 6
+    return max(1, round(width / high / (0.58 if width > 2.6 * height else 0.75))), max(1, round(height / high))
+
+
+@functools.lru_cache(maxsize=4)
+def _overwrite_starts(columns, rows):
+    rng, last = random.Random(29), OVERWRITE_TIME - LANDS - STAYS - CRUMBLES - 0.1
+    return {(c, r): last * (0.62 * c / max(1, columns - 1) + 0.38 * rng.random()) for r in range(rows) for c in range(columns)}
+
+
+@functools.lru_cache(maxsize=8)
+def _crumbs(across, down, seed):
+    """When each small pixel of a block goes, from 0 to 255, mostly from one end."""
+    rng, img = random.Random(seed), Image.new("L", (across, down))
+    img.putdata([int(255 * (0.62 * rng.random() + 0.38 * (y if seed % 2 else down - 1 - y) / max(1, down - 1)))
+                 for y in range(down) for _ in range(across)])
+    return img
+
+
+def _has_content(img, box):
+    low, high = img.crop(box).convert("L").getextrema()
+    return high > 10
+
+
+def overwrite_blocks(old, new, t, fine):
+    """[(box, whether new is there, mask of what's solid or None)] for the
+    blocks that have something to write over, or to write. fine is the size of
+    their small pixels."""
+    (w, h), seconds = old.size, t * OVERWRITE_TIME
+    columns, rows = overwrite_grid(w, h)
+    blocks = []
+    for (c, r), at in _overwrite_starts(columns, rows).items():
+        box = (w * c // columns, h * r // rows, w * (c + 1) // columns, h * (r + 1) // rows)
+        age = seconds - at
+        if age <= 0 or not (_has_content(old, box) or _has_content(new, box)):
+            continue
+        size, mask = (box[2] - box[0], box[3] - box[1]), None
+        grain = _crumbs(-(-size[0] // fine), -(-size[1] // fine), (c * 7 + r * 3) % 4)
+        if age < LANDS:
+            level = 256 * age / LANDS
+            mask = grain.point(lambda v: 255 if v < level else 0)
+        elif age < LANDS + STAYS:
+            mask = Image.new("L", grain.size, 255)
+        elif age < LANDS + STAYS + CRUMBLES:
+            level = 256 * (age - LANDS - STAYS) / CRUMBLES
+            mask = grain.point(lambda v: 255 if v >= level else 0)
+        if mask and fine > 1:
+            mask = mask.resize((grain.width * fine, grain.height * fine), Image.NEAREST)
+        blocks.append((box, age >= LANDS, mask and mask.crop((0, 0, *size))))
+    return blocks
+
+
+def overwrite(img, old, new, t):
+    """Solid blocks land wherever old or new has something, and crumble away
+    in small pixels to leave new, as on an old terminal."""
+    img.paste(new if t >= 1 else old)
+    if t <= 0 or t >= 1:
+        return
+    for box, written, mask in overwrite_blocks(old, new, t, 1):
+        if written:
+            img.paste(new.crop(box), box)
+        if mask:
+            img.paste(1, box, mask.convert("1", dither=Image.Dither.NONE))
+
+
 # name: (function, seconds)
 TRANSITIONS = {
     "scroll": (scroll, 2.0),
@@ -1679,6 +1752,7 @@ TRANSITIONS = {
     "montage": (montage, MONTAGE_TIME),
     "breath": (breath, BREATH_TIME),
     "gust": (gust, GUST_TIME),
+    "overwrite": (overwrite, OVERWRITE_TIME),
 }
 
 # When a module's `shout` appears, as a part of the transition. For any other,

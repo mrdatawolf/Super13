@@ -59,6 +59,7 @@ EFFECTS = {
     "montage": (BREATHING, GOLD, True),
     "breath": (BREATHING, bytes((20, 140, 255)), False),
     "gust": (BREATHING, bytes((255, 10, 5)), False),
+    "overwrite": (BREATHING, bytes((0, 230, 90)), True),
     "": (BREATHING, GOLD, True),
 }
 

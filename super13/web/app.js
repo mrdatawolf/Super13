@@ -83,7 +83,8 @@ function drawPanel(art) {
 const EFFECTS = { rain: drawRain, lightning: drawLightning, blossoms: drawBlossoms,
                   kunai: drawKunaiThrow, web: drawWebbing, webbing: drawWebAlone, sand: drawSand,
                   speed: drawSpeed, beam: drawBeam, pullback: drawPullback, inscription: drawInscription,
-                  katana: drawKatana, trunk: drawTrunk, montage: drawMontage, breath: drawBreath, gust: drawGust };
+                  katana: drawKatana, trunk: drawTrunk, montage: drawMontage, breath: drawBreath, gust: drawGust,
+                  overwrite: drawOverwrite };
 
 function setOpening(o) {
   if (opening && o && opening.id === o.id) {

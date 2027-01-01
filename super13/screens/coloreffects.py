@@ -875,6 +875,30 @@ def gust(old, new, t):
     return img
 
 
+# ------------------------------------------------------------------ overwrite
+
+PHOSPHOR, CIRCUIT = (250, 232, 234), (24, 140, 104)
+
+
+def overwrite(old, new, t):
+    """Solid blocks land wherever old or new has something, and crumble away
+    in small pixels to leave new, as on an old terminal."""
+    if t <= 0 or t >= 1:
+        return (new if t > 0 else old).copy()
+    img, blocks = old.copy(), timing.overwrite_blocks(old, new, t, 5)
+    d = ImageDraw.Draw(img)
+    for box, written, mask in blocks:
+        if written:
+            img.paste(new.crop(box), box)
+    for (left, top, right, bottom), _, mask in blocks:      # a green glow around the blocks
+        if mask:
+            d.rectangle((left - 3, top - 3, right + 2, bottom + 2), outline=CIRCUIT, width=3)
+    for box, _, mask in blocks:
+        if mask:
+            img.paste(PHOSPHOR, box, mask)
+    return img
+
+
 EFFECTS = {"scroll": scroll, "rain": rain, "lightning": lightning, "blossoms": blossoms, "kunai": kunai, "web": web, "webbing": webbing,
            "sand": sand, "speed": speed, "beam": beam, "pullback": pullback, "inscription": inscription,
-           "katana": katana, "trunk": trunk, "montage": montage, "breath": breath, "gust": gust}
+           "katana": katana, "trunk": trunk, "montage": montage, "breath": breath, "gust": gust, "overwrite": overwrite}
