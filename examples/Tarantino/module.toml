@@ -1,0 +1,25 @@
+# Films by Quentin Tarantino: a real module, for many films that share no name.
+#
+# "A Film by" comes up, then we're in the trunk of a car. Two people look in at
+# us, and slam it again with the film's name on the lid. There's one picture;
+# Super13 draws the rest and letters each film's name.
+#
+# The lettering is drawn with Caprasimo, a free font by The Caprasimo Project
+# Authors (SIL Open Font License): https://github.com/docrepair-fonts/caprasimo-fonts
+#
+# Made by a fan, and not connected with or approved by anyone it names.
+
+match = "tarantino"
+# File names don't say who directed a film, so each one is listed here.
+# Add any that are missing.
+titles = """Reservoir Dogs, Pulp Fiction, Jackie Brown, Kill Bill, Kill Bill Vol. 1, Kill Bill Vol. 2, \
+Kill Bill Volume 1, Kill Bill Volume 2, Kill Bill The Whole Bloody Affair, Death Proof, Inglourious Basterds, \
+Django Unchained, The Hateful Eight, Once Upon a Time in Hollywood, From Dusk Till Dawn, Four Rooms"""
+
+# After franchise.svg, show the film's name in large letters, in these colors.
+series_card = true
+name_color = "#f7e81c"
+name_edge = "#e0202a"
+
+transition = "trunk"
+splash_seconds = 5.0

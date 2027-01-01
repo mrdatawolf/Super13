@@ -899,6 +899,45 @@ def overwrite(old, new, t):
     return img
 
 
+# ------------------------------------------------------------------ slime
+
+GOO = {"edge": (44, 104, 24), "goo": (118, 206, 60), "shine": (212, 250, 150), "dark": (48, 14, 26), "tongue": (226, 96, 120), "tooth": (252, 248, 224)}
+
+
+def slime(old, new, t):
+    """A greedy ghost flies around, sees us and comes right at us. Its slime
+    covers everything, then runs off new."""
+    if t <= 0 or t >= 1:
+        return (new if t > 0 else old).copy()
+    (w, h), seconds = old.size, t * timing.SLIME_TIME
+    img = (new if seconds >= timing.SPLATS[1] else old).copy()
+    d = ImageDraw.Draw(img)
+    if seconds < timing.SPLATS[1]:
+        x, y, size, tilt, gape = timing._between(timing.HAUNTS, seconds)
+        place = (x * w, y * h, size * timing.slime_scale(w, h))
+        shapes = [(color, timing.turned_shape(shape, tilt)) for color, shape in timing.slimy_ghost(seconds, gape)]
+        for color, shape in shapes:
+            if color == "goo":
+                timing._solid(d, shape, *place, 4, GOO["edge"])
+        for color, shape in shapes:
+            timing._solid(d, shape, *place, 0, GOO[color])
+        splat = timing.slime_splat(w, h, seconds)
+        for grow, color in ((5, "edge"), (0, "goo")):
+            for shape in splat:
+                timing._solid(d, shape, w / 2, h / 2, 1, grow, GOO[color])
+        return img
+    ooze, run = timing.slime_ooze(w, h, seconds)
+    for shape in ooze[1:]:
+        timing._solid(d, shape, 0, 0, 1, 4, GOO["edge"])
+    d.line(ooze[0][:-2], fill=GOO["edge"], width=9)
+    for shape in ooze:
+        timing._solid(d, shape, 0, 0, 1, 0, GOO["goo"])
+    for x, y, r, q in timing.slime_spots(w, h):
+        timing._solid(d, (x, y + run, r, q), 0, 0, 1, 0, GOO["shine"])
+        timing._solid(d, (x + 3, y + run + 4, r, q), 0, 0, 1, 0, GOO["goo"])
+    return img
+
+
 EFFECTS = {"scroll": scroll, "rain": rain, "lightning": lightning, "blossoms": blossoms, "kunai": kunai, "web": web, "webbing": webbing,
            "sand": sand, "speed": speed, "beam": beam, "pullback": pullback, "inscription": inscription,
-           "katana": katana, "trunk": trunk, "montage": montage, "breath": breath, "gust": gust, "overwrite": overwrite}
+           "katana": katana, "trunk": trunk, "montage": montage, "breath": breath, "gust": gust, "overwrite": overwrite, "slime": slime}

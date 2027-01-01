@@ -291,7 +291,8 @@ const CHANGES = { scroll: ["scrolls away", "Scrolling"], rain: ["the rain starts
                   montage: ["the trip starts", "Travel montage"],
                   breath: ["the footsteps start", "Atomic breath"],
                   gust: ["the breeze starts", "Gust of wind"],
-                  overwrite: ["it's written over", "Terminal"] };
+                  overwrite: ["it's written over", "Terminal"],
+                  slime: ["the ghost flies in", "Slimed"] };
 
 function setSteps(o) {
   steps = [];

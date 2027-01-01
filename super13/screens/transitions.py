@@ -166,6 +166,13 @@ OVERWRITE_TIME = 4.2    # seconds for a terminal to write over it all
 # Seconds for a block to land, how long it stays, and to crumble. web/overwrite.js has the same ones.
 LANDS, STAYS, CRUMBLES = 0.16, 0.16, 0.7
 
+SLIME_TIME = 5.4        # seconds to be slimed, and for it to run off
+# All of these are in seconds from the start. web/slime.js has the same ones.
+SPLATS, OOZES = (2.56, 2.84), (3.15, 5.2)       # it hits and covers everything; it runs down
+# When, where the ghost is, as parts of the width and height, its size, its tilt and how far its mouth is open.
+HAUNTS = ((0, 1.2, 0.2, 0.24, -12, 0.1), (0.7, 0.66, 0.3, 0.3, -16, 0.1), (1.2, 0.2, 0.42, 0.44, -6, 0.15), (1.45, 0.17, 0.56, 0.52, 8, 0.15),
+          (1.9, 0.5, 0.5, 0.8, 0, 0.2), (2.05, 0.5, 0.5, 0.8, 0, 0.2), (2.3, 0.5, 0.46, 0.72, 0, 0.9), (2.62, 0.5, 0.5, 4.2, 0, 1.2), (5.4, 0.5, 0.5, 4.2, 0, 1.2))
+
 CAR = ((1, ((232, 200), (240, 140), (345, 122), (430, 62), (530, 36), (640, 30), (760, 46), (860, 88), (940, 138),
             (1080, 160), (1160, 194), (1200, 256), (1212, 304), (1250, 364), (1235, 380), (1040, 404), (812, 412),
             (655, 388), (345, 350), (234, 322))),
@@ -1733,6 +1740,108 @@ def overwrite(img, old, new, t):
             img.paste(1, box, mask.convert("1", dither=Image.Dither.NONE))
 
 
+# ------------------------------------------------------------------ slime
+
+def slime_scale(width, height):
+    return min(height / 105, width / 130)
+
+
+def slimy_ghost(seconds, gape):
+    """A greedy one, as shapes like lizard()'s. 0, 0 is its middle."""
+    wave = math.sin(seconds * 9)
+    shapes = [("goo", [(0, 18, 34), (8 + 2 * wave, 42, 20), (20 + 5 * wave, 56, 7)])]
+    for side in (-1, 1):
+        x, y = side * (62 + 2 * wave), -8 - 5 * wave * side
+        shapes += [("goo", [(side * 34, 12, 10), (side * 54, 8, 7.5), (x, y, 7)]),
+                   *(("goo", [(x, y, 4), (x + side * a, y - b, 3)]) for a, b in ((-7, 13), (4, 14), (12, 7)))]
+    shapes += [("goo", (-24, 10, 24, 22)), ("goo", (24, 10, 24, 22)), ("goo", (0, -14, 35, 33)), ("goo", (0, 14, 36, 26)),
+               ("shine", [(-22, -32, 2.4), (-13, -39, 2.8)]), ("dark", (0, 13 + 4 * gape, 23 + 3 * gape, 5 + 17 * gape))]
+    if gape > 0.25:
+        shapes += [("tongue", (0, 19 + 11 * gape, 13, 7 * gape)),
+                   *(("tooth", ((x - 3.4, y), (x + 3.4, y), (x, y + 7 * gape))) for x, y in ((-12, 9 - 11 * gape), (-4, 8.3 - 12.8 * gape), (4, 8.3 - 12.8 * gape), (12, 9 - 11 * gape)))]
+    lift = 5 * max(0, gape - 0.3)
+    for side in (-1, 1):
+        shapes += [("dark", (side * 12, -24 - lift, 10.5, 11.5)), ("tooth", (side * 12, -24 - lift, 8.8, 9.8)), ("dark", (side * 10, -22 - lift, 3.4, 4.2)),
+                   ("dark", [(side * 21, -40 - lift, 1.6), (side * 7, -36 - lift, 2.2)])]
+    return shapes
+
+
+def slime_splat(width, height, seconds):
+    """Shapes of what has hit, in pixels around the middle."""
+    grown = _part(seconds, SPLATS)
+    if grown <= 0:
+        return []
+    rng, far = random.Random(7), math.hypot(width, height) / 2 * 1.25 * grown ** 0.7
+    shapes = [(0, 0, far * 0.85, far * 0.85)]
+    for n in range(17):
+        a, long, thick = math.tau * (n + rng.uniform(-0.3, 0.3)) / 17, far * rng.uniform(0.95, 1.35), far * rng.uniform(0.07, 0.13)
+        cos, sin = math.cos(a), math.sin(a)
+        shapes += [[(cos * far * 0.7, sin * far * 0.7, thick * 1.5), (cos * long, sin * long, thick)],
+                   (cos * long * 1.2, sin * long * 1.2, thick * 0.6, thick * 0.6)]
+    return shapes
+
+
+def slime_ooze(width, height, seconds):
+    """(what's still covered: shapes in pixels, how far down it has run)."""
+    part = _part(seconds, OOZES)
+    run, rng = part ** 1.5, random.Random(21)
+    top = height * (-0.16 + 1.36 * run)
+    edge = [(width * n / 24, top + height * 0.035 * math.sin(n * 1.1 + 1) + height * 0.025 * math.sin(n * 2.7)) for n in range(25)]
+    shapes = [(*edge, (width, height * 1.3 + top), (0, height * 1.3 + top))]
+    gap = min(width, height * 1.6) * 0.085
+    for n in range(int(width / gap) + 1):       # what's slower runs in streaks above it
+        x, lag, thick = (n + rng.uniform(0.2, 0.8)) * gap, rng.random(), gap * rng.uniform(0.14, 0.34)
+        long = height * (0.08 + 0.62 * lag ** 1.5) * math.sin(math.pi * min(1, run * 1.02) ** 0.8)
+        if long > 1:
+            shapes.append([(x, top + height * 0.08, thick * 1.5), (x, top - long * 0.5, thick * 0.7), (x, top - long, thick)])
+    return shapes, top + height * 0.16
+
+
+def slime_spots(width, height):
+    """Ovals of light on it, for when it covers everything."""
+    rng, size = random.Random(5), min(width, height)
+    return [(width * rng.random(), height * rng.random(), size * r, size * r * 0.55) for r in [rng.uniform(0.02, 0.07) for _ in range(round(12 * max(width, height) / size))]]
+
+
+def slime(img, old, new, t):
+    """A greedy ghost flies around, sees us and comes right at us. Its slime
+    covers everything, then runs off new."""
+    seconds = t * SLIME_TIME
+    covered = seconds >= SPLATS[1]
+    img.paste(new if covered or t >= 1 else old)
+    if t <= 0 or t >= 1:
+        return
+    (w, h), big = img.size, 4
+    view = Image.new("L", (w * big, h * big), 128)
+    on = ImageDraw.Draw(view)
+
+    def blob(shapes, x, y, grow, color):
+        for shape in shapes:
+            _solid(on, shape, x * big, y * big, big, grow * big, color)
+    x, y, size, tilt, gape = _between(HAUNTS, seconds)
+    if seconds < SPLATS[1]:
+        place = (x * w * big, y * h * big, size * slime_scale(w, h) * big)
+        shapes = [(color, turned_shape(shape, tilt)) for color, shape in slimy_ghost(seconds, gape)]
+        for color, shape in shapes:
+            if color == "goo":
+                _solid(on, shape, *place, 1.5 * big, 0)
+        for color, shape in shapes:
+            _solid(on, shape, *place, 0, 0 if color in ("dark", "shine") else 255, 0.35 * big)
+        splat = slime_splat(w, h, seconds)
+        blob(splat, w / 2, h / 2, 1.2, 0)
+        blob(splat, w / 2, h / 2, 0, 255)
+    else:
+        ooze, run = slime_ooze(w, h, seconds)
+        for shape in ooze[1:]:
+            _solid(on, shape, 0, 0, big, 1.3 * big, 0)
+        on.line([(a * big, b * big) for a, b in ooze[0][:-2]], fill=0, width=3 * big)
+        blob(ooze, 0, 0, 0, 255)
+        for a, b, r, q in slime_spots(w, h):
+            _solid(on, (a, b + run, r, q), 0, 0, big, 0, 0)
+            _solid(on, (a + 1.2, b + run + 1.2, r, q), 0, 0, big, 0, 255)
+    _paste_tones(img, view)
+
+
 # name: (function, seconds)
 TRANSITIONS = {
     "scroll": (scroll, 2.0),
@@ -1753,6 +1862,7 @@ TRANSITIONS = {
     "breath": (breath, BREATH_TIME),
     "gust": (gust, GUST_TIME),
     "overwrite": (overwrite, OVERWRITE_TIME),
+    "slime": (slime, SLIME_TIME),
 }
 
 # When a module's `shout` appears, as a part of the transition. For any other,

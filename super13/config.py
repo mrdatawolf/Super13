@@ -137,7 +137,7 @@ COMMENTS = {
     "series_card": "after the splash, letter the show's name and use it in the left panel",
     "name_color": "for the lettered name on color displays, such as \"#ffd60a\"",
     "name_edge": "a second color, along the letters' lower right, such as \"#e0202a\"",
-    "transition": "between the full-screen pictures: scroll | rain | lightning | blossoms | kunai | web | webbing | sand | speed | beam | pullback | inscription | katana | trunk | montage | breath | gust | overwrite, or empty for a straight cut",
+    "transition": "between the full-screen pictures: scroll | rain | lightning | blossoms | kunai | web | webbing | sand | speed | beam | pullback | inscription | katana | trunk | montage | breath | gust | overwrite | slime, or empty for a straight cut",
     "shout": "a few words over the first full-screen picture, when there are two",
     "logo": "image for the left panel while playing (super13 g13 convert --size logo)",
     "splash": "full-screen image at the start and while paused (super13 g13 convert --size splash)",

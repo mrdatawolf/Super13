@@ -16,10 +16,10 @@ import random
 
 from .openings import SLIDE_TIME
 from .screens.transitions import (BREATHED, BREATH_TIME, BURNS, CHARGED, COOLED, CROSSING, CRUMBLES, CUTS, CUT_TIME, FALLS, FLARE,
-                                  FLOATS, GUST, GUST_TIME, KATANA_TIME, KICKS, LANDS, MONTAGE_TIME, OPENS, OVERWRITE_TIME, PULL,
-                                  SHOTS, SHOT_FROM, SHOT_TIME, SLAMS, SLAM_TIME, SPUN, STAMPS, STAYS, STOMPS, STORM_TIME, STRIKES,
-                                  STUCK, SWEEPS, TEAR, THROW, TRUNK_TIME, WRITTEN, _between, gust_wind, montage_stamp, trunk_lid,
-                                  web_alone, written)
+                                  FLOATS, GUST, GUST_TIME, HAUNTS, KATANA_TIME, KICKS, LANDS, MONTAGE_TIME, OOZES, OPENS,
+                                  OVERWRITE_TIME, PULL, SHOTS, SHOT_FROM, SHOT_TIME, SLAMS, SLAM_TIME, SLIME_TIME, SPLATS, SPUN,
+                                  STAMPS, STAYS, STOMPS, STORM_TIME, STRIKES, STUCK, SWEEPS, TEAR, THROW, TRUNK_TIME, WRITTEN,
+                                  _between, gust_wind, montage_stamp, trunk_lid, web_alone, written)
 
 FADE = 0.4              # seconds to fade in
 WHITE = (1.0, 1.0, 1.0)
@@ -314,8 +314,26 @@ def overwrite(x, y, s, t, color):
     return _mix((WHITE, white), (green, (1 - white) * (0.45 + 0.15 * math.sin(s * 2 + y * 5))))
 
 
+def slime(x, y, s, t, color):
+    """A green glow flies around over dim violet, and bursts. Then the green
+    runs down off the keys."""
+    now, green = t * SLIME_TIME, (0.3, 1.0, 0.04)
+    after = (color or (1.0, 0.05, 0.03), 0.5 + 0.2 * math.sin(s * 2 + x * 4))
+    if now <= 0:
+        return _mix(after)
+    if now < SPLATS[1]:
+        across, down, size = _between(HAUNTS, now)[:3]
+        far = math.hypot(x - across, (y - down) * 0.5)
+        ghost = max(math.exp(-(far / (0.08 + 0.16 * min(size, 1))) ** 2), _part(1.2 * _part(now, *SPLATS) - far, 0, 0.15))
+        return _mix(((0.35, 0.05, 0.8), (0.14 + 0.2 * _twinkle(x, y, s)) * (1 - ghost)), (green, ghost))
+    lag = _chance("slime", round(x * 100))[0]
+    top = -0.15 + 1.7 * _part(now, *OOZES) ** 1.5 - 0.35 * lag
+    left = _part(y - top, 0, 0.15)
+    return _mix((after[0], after[1] * (1 - left)), (green, left * (0.8 + 0.2 * math.sin(s * 3 - y * 6 + lag * 6))))
+
+
 EFFECTS = {f.__name__: f for f in (scroll, rain, lightning, blossoms, kunai, web, webbing, sand, speed, beam, pullback,
-                                  inscription, katana, trunk, montage, breath, gust, overwrite)}
+                                  inscription, katana, trunk, montage, breath, gust, overwrite, slime)}
 
 
 def frame(rows, columns, transition, s, start, length, end, color=None):

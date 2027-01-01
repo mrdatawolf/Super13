@@ -172,6 +172,7 @@ gets all of its own time.
 - `"breath"`: footsteps shake the first and stamp ゴジラ on it. Then a giant lizard comes up, its spines light up, and its breath burns through to the second.
 - `"gust"`: someone small floats in over the grass under an umbrella. The wind turns it inside out, then blows them and the first away.
 - `"overwrite"`: solid blocks land on everything there is to see, as on an old terminal, and crumble away in small pixels to leave the second.
+- `"slime"`: a greedy green ghost flies around, then comes right at you. Its slime covers the first, and runs down off the second.
 
 `titles` lists names that belong to the franchise even when `match` isn't in
 the title. Pausing shows `splash`. The first matching entry wins, so keep
@@ -182,7 +183,8 @@ shows with their own artwork above their franchise.
 Easter eggs can also be folders in `~/.config/super13/modules`, which are
 easier to share than config entries. They hold settings and pictures, never
 code. **[Make your own easter-egg module](MODULES.md)** explains how, with an
-example to copy in [`examples/MoonSnails`](examples/MoonSnails).
+example to copy in [`examples/MoonSnails`](examples/MoonSnails), and a real
+one to use in [`examples/Tarantino`](examples/Tarantino).
 
 While making a module, neither of these needs a G13 or the service:
 

@@ -214,6 +214,13 @@ class GuideTest(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual(len(found), 3)
 
+    def test_the_real_example_works(self):
+        found, problems = modules.scan_one(os.path.join(REPO, "examples", "Tarantino"))
+        self.assertEqual(problems, [])
+        self.assertEqual(len(found), 1)
+        for file in ("franchise.svg", "franchise.160x43.png"):
+            self.assertTrue(os.path.isfile(os.path.join(REPO, "examples", "Tarantino", file)))
+
     def test_the_guide_covers_every_setting_and_transition(self):
         with open(os.path.join(REPO, "MODULES.md")) as f:
             guide = f.read()
