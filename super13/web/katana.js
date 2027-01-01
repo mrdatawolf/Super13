@@ -33,7 +33,7 @@ const SWORDSMAN_COLORS = { suit: ["#e2313c", "#8f0d1a"], dark: ["#2b2b34", "#101
 
 let pieces = null;                      // copies of the old card, one for each piece of it
 
-function between(keys, now) {
+function easedBetween(keys, now) {
   const i = keys.findIndex((k) => now < k[0]);
   if (i < 0) return keys[keys.length - 1].slice(1);
   const a = keys[Math.max(0, i - 1)], b = keys[i], part = smooth((now - a[0]) / (b[0] - a[0] || 1));
@@ -42,8 +42,8 @@ function between(keys, now) {
 
 // [how far up, how far to the right, shapes], as swordsman() in transitions.py.
 function swordsman(now, reach) {
-  const [up] = between(SWORDSMAN_UP, now), [look, wide] = between(LOOKS, now);
-  const hands = [between(LEFT_HAND, now), between(RIGHT_HAND, now)], shapes = [];
+  const [up] = easedBetween(SWORDSMAN_UP, now), [look, wide] = easedBetween(LOOKS, now);
+  const hands = [easedBetween(LEFT_HAND, now), easedBetween(RIGHT_HAND, now)], shapes = [];
   if (now > WAVES[0] && now < WAVES[1]) hands[1][0] += 9 * Math.sin((now - WAVES[0]) * 17);
   const kick = smooth((now - KICKS[0]) / (KICKS[1] - KICKS[0])) - smooth((now - KICKS[2]) / (KICKS[3] - KICKS[2]));
   const add = (color, ...joints) => shapes.push({ color, joints }), oval = (color, ...at) => shapes.push({ color, at });

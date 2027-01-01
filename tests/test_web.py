@@ -112,6 +112,27 @@ class WebTest(WebBase):
                                   {"Host": "evil.example", "X-Super13": "1"})[0].status, 403)
         self.assertEqual(self.media.done, [])
 
+    def test_scripts_on_a_page_share_no_names(self):
+        # They share one scope, so using a name twice stops the whole page.
+        for page in ("index.html", "setup.html"):
+            with open(os.path.join(server.FOLDER, page)) as f:
+                scripts = re.findall(r'script src="/(.*?)"', f.read())
+            self.assertTrue(scripts)
+            owner = {}
+            for script in scripts:
+                with open(os.path.join(server.FOLDER, script)) as f:
+                    code = f.read()
+                names = re.findall(r"^(?:async )?(?:function\*?|class) +([\w$]+)", code, re.MULTILINE)
+                for line in re.findall(r"^(?:const|let|var) (.*?);[ \t]*(?://[^\n]*)?$", code, re.MULTILINE | re.DOTALL):
+                    line = re.sub(r"//.*", "", line)
+                    while (plain := re.sub(r"\([^()]*\)|\[[^\[\]]*\]|\{[^{}]*\}", "", line)) != line:
+                        line = plain
+                    line = re.split(r"[(\[{]", line)[0]     # the start of a longer function
+                    names += re.findall(r"(?:^|,)\s*([\w$]+)\s*(?==(?!=)|,|$)", line)
+                for name in names:
+                    self.assertNotIn(name, owner, f"{name} is in {script} and {owner.get(name)}")
+                    owner[name] = script
+
     def test_controls(self):
         self.start()
         self.media.state = track("X")
