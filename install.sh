@@ -40,7 +40,7 @@ echo "Checking this computer"
 echo
 
 echo "Copying files to $share"
-(cd "$src" && find super13 examples arduino -type f ! -name '*.pyc' -print0 | sort -z) |
+(cd "$src" && find super13 modules examples arduino -type f ! -name '*.pyc' -print0 | sort -z) |
   while IFS= read -r -d '' f; do install -D -m 644 "$src/$f" "$share/$f"; done
 install -D -m 755 "$src/bin/super13" "$share/bin/super13"
 install -m 644 "$src/VERSION.txt" "$src/README.md" "$src/MODULES.md" "$src/G13.md" "$src/LICENSE" "$share/"

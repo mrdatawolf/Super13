@@ -105,7 +105,7 @@ class ShareTest(unittest.TestCase):
             "Bad/module.toml": b"match = ", "Good/module.toml": b'match = "g"',
             "Good/splash.svg": b'<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>'}))
         self.assertEqual((told["added"], len(told["problems"])), (["Good"], 2))
-        self.assertEqual([f.entry["splash"] for f in modules.scan()[0]], [""])     # not used
+        self.assertEqual([f.entry["splash"] for f in modules.scan([self.root])[0]], [""])     # not used
 
     def test_harmful_files_change_nothing(self):
         toml = b'match = "a"'

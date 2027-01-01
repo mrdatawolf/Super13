@@ -18,7 +18,8 @@ sizes: see super13/pictures.py.
 
 A folder inherits franchise.png and the INHERITED settings from the one it's
 in. With no splash of its own, a show gets its name lettered instead. The
-deepest matching folder wins.
+deepest matching folder wins, but any of the user's own modules wins over the
+ones that come with super13.
 
 load() turns modules into the same entries as [[nowplaying.eggs]] in the
 config. Modules may come from strangers, so everything in them is checked
@@ -37,7 +38,8 @@ PICTURES = ("franchise", "splash", "logo")
 INHERITED = ("series_card", "name_color", "name_edge", "transition", "shout", "splash_seconds", "panel_width")
 OWN = ("match", "titles", "decoy")
 
-Found = collections.namedtuple("Found", "depth label path entry")
+# rank is which of folders() it's from: 0 for the user's own.
+Found = collections.namedtuple("Found", "depth label path entry rank", defaults=(0,))
 
 MAX_DEPTH = 4
 MAX_SECONDS = 60
@@ -80,11 +82,13 @@ def scan(roots=None, choices=None):
     """Like load(), but returns a list of Found."""
     found, problems, seen = [], [], set()
     unused = {name.strip("/").lower(): (name, c) for name, c in (choices or {}).items()}
-    for root in folders() if roots is None else roots:
+    for rank, root in enumerate(folders() if roots is None else roots):
+        here = []
         for name in _subfolders(root):
             if name.lower() not in seen:
                 seen.add(name.lower())
-                _load(os.path.join(root, name), name, None, 1, found, problems, unused)
+                _load(os.path.join(root, name), name, None, 1, here, problems, unused)
+        found += [f._replace(rank=rank) for f in here]
     _add_decoys(found)
     problems += [f"{name}: in the config, but there's no such module" for name, _ in unused.values()]
     return _in_order(found), problems
@@ -113,8 +117,9 @@ def _add_decoys(found):
 
 
 def _in_order(found):
-    # Deepest first; then the longer match, as it's the more particular one.
-    return sorted(found, key=lambda f: (-f.depth, -len(f.entry["match"])))
+    # The user's own first. Of those, the deepest; then the longer match, as
+    # it's the more particular one.
+    return sorted(found, key=lambda f: (f.rank, -f.depth, -len(f.entry["match"])))
 
 
 def _subfolders(path):

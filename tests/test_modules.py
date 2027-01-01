@@ -123,6 +123,25 @@ class ModulesTest(unittest.TestCase):
                                     "splash": self.path("A/splash.png"),
                                     "logo": self.path("A/splash.png")})
 
+    def test_the_users_own_wins_over_what_comes_with_super13(self):
+        with tempfile.TemporaryDirectory() as built_in:
+            self.make("Director", 'match = "a long director name"\ntitles = "Big Film, Other Film"', "splash", root=built_in)
+            self.make("Director/Deep", 'match = "big film two"', "splash", root=built_in)
+            self.make("Mine", 'match = "big film"', "splash")
+
+            def used(title):
+                found, problems = modules.scan([self.root, built_in])
+                self.assertEqual(problems, [])
+                eggs = [{**openings.prepare(f.entry), "label": f.label} for f in found]
+                egg, _ = openings.find(eggs, {"title": title, "file": ""})
+                return egg and egg["label"]
+            self.assertEqual(used("Big Film"), "Mine")          # with another name, and a shorter match
+            self.assertEqual(used("Big Film Two"), "Mine")      # and less deep
+            self.assertEqual(used("Other Film"), "Director")
+            self.make("director", 'match = "other"', "splash")  # the same name replaces all of it
+            self.assertEqual(used("Other Film"), "director")
+            self.assertIsNone(used("A Long Director Name"))
+
     def test_name_edge(self):
         self.make("A", 'match = "a"\nseries_card = true\nname_edge = "#e0202a"', "franchise")
         self.make("A/B", 'match = "b"')
@@ -214,12 +233,13 @@ class GuideTest(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual(len(found), 3)
 
-    def test_the_real_example_works(self):
-        found, problems = modules.scan_one(os.path.join(REPO, "examples", "Tarantino"))
+    def test_the_module_that_comes_with_super13_works(self):
+        self.assertEqual(modules.folders()[1], os.path.join(REPO, "modules"))
+        found, problems = modules.scan([os.path.join(REPO, "modules")])
         self.assertEqual(problems, [])
         self.assertEqual(len(found), 1)
         for file in ("franchise.svg", "franchise.160x43.png"):
-            self.assertTrue(os.path.isfile(os.path.join(REPO, "examples", "Tarantino", file)))
+            self.assertTrue(os.path.isfile(os.path.join(REPO, "modules", "Tarantino", file)))
 
     def test_the_guide_covers_every_setting_and_transition(self):
         with open(os.path.join(REPO, "MODULES.md")) as f:

@@ -20,17 +20,25 @@ Then copy the folder, rename it, and change things. To install a module, put
 its folder in `~/.config/super13/modules`. It's picked up within a second or
 so, and so is every change you make there.
 
-[`examples/Tarantino`](examples/Tarantino) is a real one, for films that have a
-director in common but no name. It lists them in `titles`, and needs only one
-picture, as each film's name is lettered for it:
+### The one that comes with Super13
+
+[`modules/Tarantino`](modules/Tarantino) works without being installed. It's for
+films that have a director in common but no name: it lists them in `titles`, and
+needs only one picture, as each film's name is lettered for it.
 
 ```sh
-super13 module preview "Pulp Fiction" --module examples/Tarantino -o trunk.gif
-cp -rn examples/Tarantino ~/.config/super13/modules/    # to use it
+super13 module preview "Pulp Fiction" -o trunk.gif
 ```
 
-Nothing in `examples` is used until you copy it, and `-n` keeps any module of
-your own with the same name as it is.
+Your own modules always win over it, whatever their folders are called. One in
+a folder with the same name, `Tarantino`, replaces it completely. To change it,
+copy it and edit your copy; `-n` leaves one you already have as it is:
+
+```sh
+cp -rn modules/Tarantino ~/.config/super13/modules/
+```
+
+You can also turn it off on the settings page.
 
 ## The smallest module
 

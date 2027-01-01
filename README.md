@@ -183,8 +183,9 @@ shows with their own artwork above their franchise.
 Easter eggs can also be folders in `~/.config/super13/modules`, which are
 easier to share than config entries. They hold settings and pictures, never
 code. **[Make your own easter-egg module](MODULES.md)** explains how, with an
-example to copy in [`examples/MoonSnails`](examples/MoonSnails), and a real
-one to use in [`examples/Tarantino`](examples/Tarantino).
+example to copy in [`examples/MoonSnails`](examples/MoonSnails). One for
+Tarantino's films comes with Super13, in [`modules`](modules); your own modules
+always win over it.
 
 While making a module, neither of these needs a G13 or the service:
 
