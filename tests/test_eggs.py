@@ -234,7 +234,7 @@ class SequenceTest(unittest.TestCase):
         old, new = Image.new("1", SIZE), Image.new("1", SIZE)
         old.paste(1, (20, 10, 60, 30))
         new.paste(1, (90, 5, 150, 40))
-        for name in ("lightning", "blossoms", "kunai", "web", "sand", "speed", "beam", "pullback", "inscription"):
+        for name in ("lightning", "blossoms", "kunai", "web", "sand", "speed", "beam", "pullback", "inscription", "katana"):
             def at(t):
                 img = Image.new("1", SIZE)
                 transitions.TRANSITIONS[name][0](img, old, new, t)
@@ -266,6 +266,11 @@ class SequenceTest(unittest.TestCase):
         self.assertIsNone(series_name("The Lord of the Rings (1978)", pattern))
         self.assertEqual(series_name("Lord of the Rings: The Rings of Power S01E01", pattern), "The Rings of Power")
         self.assertEqual(shown_title({"title": "The Lord of the Rings", "file": ""}, pattern), "The Lord of the Rings")
+
+    def test_half_of_a_pair_is_not_a_name(self):
+        for title, name in (("Deadpool & Wolverine", "deadpool"), ("Deadpool & Wolverine", "wolverine")):
+            self.assertEqual(shown_title({"title": title, "file": ""}, match_pattern(name)), title)
+        self.assertEqual(shown_title({"title": "Deadpool 2", "file": ""}, match_pattern("deadpool")), "2")
 
     def test_unknown_transition_is_a_straight_cut(self):
         with mock.patch("builtins.print") as said:

@@ -89,7 +89,7 @@ def phone(site, label, title):
     settings["eight_bit"] = False       # the page shows the G13's picture for that
     settings["displays"] = {"preview": {**config.DISPLAY_DEFAULTS, "type": "web"}}
     state = {"player": "", "status": "Playing", "title": title, "file": "", "position": 0.0,
-             "length": 3000.0}
+             "length": 3000.0, "pick": moduletool.preview_pick()}
     media = SimpleNamespace(error=None, get=lambda now: (state, now))
     # Never started, so there's no thread: it only works out the message.
     worker = WebWorker("preview", settings, None)

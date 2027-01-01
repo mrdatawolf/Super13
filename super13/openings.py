@@ -29,10 +29,11 @@ ARTICLES = ("", "the", "a", "an")
 
 def strip_word(title, pattern):
     """Remove the matched words from title and tidy what's left: the logo
-    already says it. Returns the original title if nothing useful remains."""
+    already says it. Returns the original title if nothing useful remains, or
+    only half of a pair, as in "Deadpool & Wolverine"."""
     rest = pattern.sub(" ", title)
     rest = re.sub(r"\s+", " ", rest).strip(" -_.:|")
-    return title if rest.lower() in ARTICLES else rest
+    return title if rest.lower() in ARTICLES or rest[0] in "&+" or rest[-1] in "&+" else rest
 
 
 VIDEO = re.compile(r"\.(mkv|mp4|m4v|avi|mov|wmv|webm|mpe?g|m2?ts|ogv|flv|divx)$", re.IGNORECASE)
@@ -113,6 +114,7 @@ def prepare(entry):
         "titles": sorted(((normalize(t), t.strip()) for t in entry["titles"].split(",")
                           if normalize(t).strip()), key=lambda t: -len(t[0])),
         "series_card": entry["series_card"],
+        "decoys": entry.get("decoys", ()),
     }
 
 
@@ -125,6 +127,8 @@ def find(prepared, state):
         listed = next((name for key, name in e["titles"] if key in text), None)
         if listed or e["match"] in text:
             name = (listed or series_name(state["title"], e["pattern"])) if e["series_card"] else None
+            if e.get("decoys"):     # its first picture is someone else's
+                e = {**e, "intro": e["decoys"][state.get("pick", 0) % len(e["decoys"])]}
             return e, name.upper() if name else None
     own = state.get("egg")
     return own, own and own["name"]

@@ -53,6 +53,7 @@ EFFECTS = {
     "beam": (BREATHING, GOLD, False),
     "pullback": (MANY_COLORS, bytes((255, 20, 120)), False),
     "inscription": (BREATHING, bytes((255, 130, 20)), False),
+    "katana": (BREATHING, bytes((255, 0, 0)), False),
     "": (BREATHING, GOLD, True),
 }
 

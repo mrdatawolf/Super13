@@ -673,5 +673,39 @@ def inscription(old, new, t):
     return ImageChops.lighter(_dimmed(img, 1 - shown), _dimmed(new, shown))
 
 
+# ----------------------------------------------------------------- katana
+
+INK_OF = {"suit": (196, 22, 34), "dark": (22, 22, 28), "eye": (255, 255, 255), "steel": (205, 214, 226)}
+
+
+def katana(old, new, t):
+    """A masked swordsman looks up over the bottom edge, waves, and cuts old
+    into four. Three pieces fall; he has to kick the last one off new."""
+    w, h = old.size
+    seconds, scale = t * timing.KATANA_TIME, timing.katana_scale(w, h)
+    if seconds < timing.FALLS:
+        img = old.copy()
+        d = ImageDraw.Draw(img)
+    else:
+        img = new.copy()
+        d = ImageDraw.Draw(img)
+        for piece in timing.katana_pieces(seconds, w, h):
+            a, b, c = timing.paste_piece(img, old, piece)
+            d.line([b, a, c], fill=INK_OF["steel"], width=2)
+    for start, end, age in timing.katana_cuts(seconds, w, h):
+        if seconds < timing.FALLS:
+            d.line([start, end], fill=NIGHT, width=7)
+            d.line([start, end], fill=INK_OF["eye"], width=5 if age < 0.1 else 1)
+    up, across, shapes = timing.swordsman(seconds, max(70, min(150, 0.29 * w / scale)))
+    if up > -60:
+        x0, y0 = w / 2 + across * scale, h - up * scale
+        for color, shape in shapes:
+            if color != "eye":
+                timing._solid(d, shape, x0, y0, scale, 3, NIGHT)
+            timing._solid(d, shape, x0, y0, scale, 0, INK_OF[color])
+    return img
+
+
 EFFECTS = {"scroll": scroll, "rain": rain, "lightning": lightning, "blossoms": blossoms, "kunai": kunai, "web": web,
-           "sand": sand, "speed": speed, "beam": beam, "pullback": pullback, "inscription": inscription}
+           "sand": sand, "speed": speed, "beam": beam, "pullback": pullback, "inscription": inscription,
+           "katana": katana}

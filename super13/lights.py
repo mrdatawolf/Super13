@@ -15,7 +15,7 @@ import math
 import random
 
 from .openings import SLIDE_TIME
-from .screens.transitions import (COOLED, CROSSING, FLARE, PULL, STORM_TIME, STRIKES, TEAR, THROW, WRITTEN,
+from .screens.transitions import (COOLED, CROSSING, CUT_TIME, CUTS, FALLS, FLARE, KATANA_TIME, KICKS, PULL, STORM_TIME, STRIKES, TEAR, THROW, WRITTEN,
                                   written)
 
 FADE = 0.4              # seconds to fade in
@@ -201,8 +201,24 @@ def inscription(x, y, s, t, color):
                 (color or GOLD, _part(t, *COOLED) * (0.3 + 0.25 * _twinkle(x, y, s))))
 
 
+def katana(x, y, s, t, color):
+    """Two white cuts cross over red, then what's left of it falls away."""
+    red, now = color or (1.0, 0.02, 0.03), t * KATANA_TIME
+    glow = _mix((red, 0.4 + 0.2 * math.sin(s * 2.4 + x * 3)))
+    if now >= KICKS[1]:             # the last of it is kicked off to the right
+        gone = _part(now, KICKS[1], KICKS[1] + 0.45)
+        return _mix((red, (0.45 + 0.35 * _twinkle(x, y, s)) * min(1.0, 0.3 + gone)), (WHITE, _near(x, 0.6 + 0.5 * gone, 0.07) if gone < 1 else 0))
+    if now >= FALLS:
+        return _mix((glow, 1 if y > (now - FALLS) * 2.5 or x > 0.5 + abs(y - 0.5) else 0.12))
+    light = [(glow, 1)]
+    for when, across in zip(CUTS, (1 - x, x)):
+        if now > when and across < (now - when) / CUT_TIME:
+            light.append((WHITE, 1.5 * _near(across, y, 0.1) * max(0.25, math.exp(-(now - when) * 4))))
+    return _mix(*light)
+
+
 EFFECTS = {f.__name__: f for f in (scroll, rain, lightning, blossoms, kunai, web, sand, speed, beam, pullback,
-                                  inscription)}
+                                  inscription, katana)}
 
 
 def frame(rows, columns, transition, s, start, length, end, color=None):

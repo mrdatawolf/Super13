@@ -81,7 +81,8 @@ function drawPanel(art) {
 // The transitions drawn on a canvas, each in a file of its own.
 const EFFECTS = { rain: drawRain, lightning: drawLightning, blossoms: drawBlossoms,
                   kunai: drawKunaiThrow, web: drawWebbing, sand: drawSand,
-                  speed: drawSpeed, beam: drawBeam, pullback: drawPullback, inscription: drawInscription };
+                  speed: drawSpeed, beam: drawBeam, pullback: drawPullback, inscription: drawInscription,
+                  katana: drawKatana };
 
 function setOpening(o) {
   if (opening && o && opening.id === o.id) {
@@ -90,6 +91,7 @@ function setOpening(o) {
     return;
   }
   for (const el of document.querySelectorAll(".card")) el.remove();
+  clearPieces();
   opening = null;
   if (!o || o.age > o.ends[o.ends.length - 1] + o.slide) return;
   const cards = o.cards.map((art) => {
@@ -148,6 +150,7 @@ function drawOpening(t) {
   }
   const canvas = $("effects"), effect = p >= 0 && EFFECTS[transition];
   show(canvas, !!effect);
+  if (effect !== drawKatana) clearPieces();
   if (p >= 0 && transition === "scroll") {
     cards[now].style.transform = `translateY(${-p * 105}%)`;
     cards[now + 1].style.transform = `translateY(${(1 - p) * 105}%)`;

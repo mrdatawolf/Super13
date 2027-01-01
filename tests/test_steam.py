@@ -204,6 +204,37 @@ class PlayingTest(Base):
         self.settings["nowplaying"]["eggs"] = []
         self.assertIs(openings.find([], state)[0], state["egg"])
 
+    def test_displays_agree_on_the_decoy(self):
+        art = []
+        for i in range(30):
+            art.append(f"{self.root}/{i}.png")
+            Image.new("1", (20 + i, 20), 1).save(art[-1])
+        egg = {**config.EGG_DEFAULTS, "match": "joker", "splash": art[0], "transition": "katana",
+               "decoys": art[1:]}
+        self.settings["nowplaying"]["eggs"] = [egg]
+        self.settings["displays"] = {"p": {**config.DISPLAY_DEFAULTS, "type": "web"}}
+        sources = SimpleNamespace(media=self.source(), stats=None)
+        low = SCREENS["nowplaying"](self.settings, (160, 43), sources)
+        color = COLOR_SCREENS["nowplaying"](self.settings, (480, 320), sources)
+        page = WebWorker("p", self.settings, sources)
+        page._load(self.settings, sources)
+        seen = set()
+        for i in range(8):
+            now = i * 100
+            self.track = track(f"Joker {i}")
+            picture = low.render(now)
+            color.render(now)
+            shown = page._look(now)["opening"]["cards"]
+            pick = openings.find(color.eggs, color.state)[0]["intro"]
+            width = Image.open(pick).width
+            box = picture.getbbox()
+            self.assertAlmostEqual((box[2] - box[0]) / (box[3] - box[1]), width / 20, delta=0.06)
+            self.assertEqual(len(color._cards), 2)
+            self.assertAlmostEqual(shown[0]["ratio"], width / 20, delta=0.01)
+            self.assertEqual(page._look(now + 1)["opening"]["cards"], shown)
+            seen.add(pick)
+        self.assertGreater(len(seen), 1)
+
     def test_every_display(self):
         self.install()
         sources = SimpleNamespace(media=self.source(), stats=None)

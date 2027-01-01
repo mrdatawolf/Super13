@@ -3,6 +3,7 @@
 """`super13 module check` and `super13 module preview`, for making modules."""
 import os
 import sys
+import time
 from types import SimpleNamespace
 
 from PIL import Image, ImageDraw
@@ -112,11 +113,17 @@ def preview(title, output, folder=None):
     return 0
 
 
+def preview_pick():
+    """Which decoy to preview. It's the same on every display, but a minute
+    later there's another."""
+    return int(time.time() // 60)
+
+
 def _play(settings, title):
     """([(seconds, phase, image)], the paused image, the matching egg or None),
     as the G13 would show it."""
     state = {"player": "preview", "status": "Playing", "title": title, "file": "",
-             "position": 0.0, "length": 3000.0}
+             "position": 0.0, "length": 3000.0, "pick": preview_pick()}
     media = SimpleNamespace(error=None, get=lambda now: ({**state, "position": now}, now))
     screen = NowPlayingScreen(settings, G13, SimpleNamespace(media=media))
     frames, end = [], None

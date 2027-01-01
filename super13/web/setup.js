@@ -284,7 +284,8 @@ const CHANGES = { scroll: ["scrolls away", "Scrolling"], rain: ["the rain starts
                   speed: ["the car arrives", "Car"],
                   beam: ["it beams up", "Transporter beam"],
                   pullback: ["it pulls back", "Pulling back"],
-                  inscription: ["the writing starts", "Letters of fire"] };
+                  inscription: ["the writing starts", "Letters of fire"],
+                  katana: ["someone looks in", "Swordsman"] };
 
 function setSteps(o) {
   steps = [];

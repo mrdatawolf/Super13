@@ -11,6 +11,8 @@
             splash.png      shown after the franchise, and while paused
             logo.png
 
+With `decoy`, a random other module's picture takes franchise.png's place.
+
 Pictures can be SVG, PNG or JPEG, with extra versions for particular display
 sizes: see super13/pictures.py.
 
@@ -33,7 +35,7 @@ from .screens.transitions import TRANSITIONS
 FILE = "module.toml"
 PICTURES = ("franchise", "splash", "logo")
 INHERITED = ("series_card", "name_color", "transition", "shout", "splash_seconds", "panel_width")
-OWN = ("match", "titles")
+OWN = ("match", "titles", "decoy")
 
 Found = collections.namedtuple("Found", "depth label path entry")
 
@@ -83,6 +85,7 @@ def scan(roots=None, choices=None):
             if name.lower() not in seen:
                 seen.add(name.lower())
                 _load(os.path.join(root, name), name, None, 1, found, problems, unused)
+    _add_decoys(found)
     problems += [f"{name}: in the config, but there's no such module" for name, _ in unused.values()]
     return _in_order(found), problems
 
@@ -96,6 +99,17 @@ def scan_one(path):
     found, problems = [], []
     _load(path, os.path.basename(path), None, 1, found, problems, {})
     return _in_order(found), problems
+
+
+def _add_decoys(found):
+    """Give the modules with `decoy` the first pictures of all the others, one
+    of which is chosen each time."""
+    for f in found:
+        if "decoys" in f.entry:
+            root = f.label.split("/")[0]
+            f.entry["decoys"] = [o.entry["intro"] or o.entry["splash"] for o in found
+                                 if o.depth == 1 and o.label != root and "decoys" not in o.entry
+                                 and (o.entry["intro"] or o.entry["splash"])]
 
 
 def _in_order(found):
@@ -135,7 +149,7 @@ def _load(path, label, parent, depth, found, problems, choices):
 
     base = parent["settings"] if parent else {k: config.EGG_DEFAULTS[k] for k in INHERITED}
     notes = []
-    s = config.merge({**{k: config.EGG_DEFAULTS[k] for k in OWN}, **base}, data, notes)
+    s = config.merge({**{k: config.EGG_DEFAULTS.get(k, False) for k in OWN}, **base}, data, notes)
     for note in notes:
         problem(note)
     if not normalize(s["match"]).strip():
@@ -174,6 +188,9 @@ def _load(path, label, parent, depth, found, problems, choices):
         letter = True
         if len(s["match"].strip()) <= MAX_NAME:
             names.append(s["match"].strip())    # the name to letter
+    if s["decoy"] and not splash:
+        problem("decoy needs a splash to show after it; ignored")
+        s["decoy"] = False
     found.append(Found(depth, label, path, {
         **config.EGG_DEFAULTS,
         "match": s["match"],
@@ -188,6 +205,7 @@ def _load(path, label, parent, depth, found, problems, choices):
         "shout": s["shout"],
         "splash_seconds": s["splash_seconds"],
         "panel_width": s["panel_width"],
+        **({"decoys": []} if s["decoy"] else {}),
     }))
 
     here = {"settings": {k: s[k] for k in INHERITED}, "franchise": franchise}

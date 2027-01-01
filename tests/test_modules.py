@@ -5,7 +5,7 @@ from unittest import mock
 
 from PIL import Image
 
-from super13 import config, modules
+from super13 import config, modules, openings
 from super13.screens import SCREENS
 
 
@@ -122,6 +122,34 @@ class ModulesTest(unittest.TestCase):
         self.assertEqual(got["a"], {**config.EGG_DEFAULTS, "match": "a", "titles": "ok",
                                     "splash": self.path("A/splash.png"),
                                     "logo": self.path("A/splash.png")})
+
+    def test_decoy(self):
+        self.make("Joker", 'match = "joker"\ndecoy = true', "franchise", "splash")
+        self.make("Joker/Two", 'match = "two"')
+        self.make("A", 'match = "a film"', "franchise")
+        self.make("A/Inside", 'match = "inside"', "splash")
+        self.make("B", 'match = "b film"', "franchise", "splash")
+        self.make("Plain", 'match = "plain"')
+        self.make("Off", 'match = "off"', "splash")
+        found, problems = modules.scan([self.root], {"Off": {**config.MODULE_DEFAULTS, "enabled": False}})
+        self.assertEqual(problems, [])
+        entries = {f.entry["match"]: f.entry for f in found}
+        others = [self.path("A/franchise.png"), self.path("B/franchise.png")]
+        self.assertEqual(sorted(entries["joker"]["decoys"]), others)
+        self.assertEqual([m for m in entries if "decoys" in entries[m]], ["joker"])     # not inherited
+        prepared = [{**f.entry, **openings.prepare(f.entry)} for f in found]
+        state = {"title": "Joker", "file": ""}
+        shown = {openings.find(prepared, {**state, "pick": i})[0]["intro"] for i in range(4)}
+        self.assertEqual(sorted(shown), others)
+
+        found, problems = modules.scan_one(self.path("Joker"))      # on its own, it has its own picture
+        entry, _ = openings.find([f.entry | openings.prepare(f.entry) for f in found], state)
+        self.assertEqual((entry["intro"], problems), (self.path("Joker/franchise.png"), []))
+
+        self.make("Bare", 'match = "bare"\ndecoy = true', "franchise")
+        entries, problems, _ = self.load()
+        self.assertNotIn("decoys", entries["bare"])
+        self.assertIn("decoy needs a splash", problems[0])
 
     def test_endless_folders(self):
         self.make("A", 'match = "a"')

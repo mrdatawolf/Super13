@@ -6,6 +6,7 @@ A game that's just been started comes first, until its opening is over. After
 that a playing track does, and the game is shown when there isn't one.
 """
 import os
+import random
 import threading
 
 from .. import openings
@@ -26,9 +27,10 @@ def opening_length(entry, name):
 
 
 class PlayingSource:
-    """Has the same methods as MediaSource. States have two more keys:
+    """Has the same methods as MediaSource. States have more keys:
 
     game    the app id, if it's a game
+    pick    a random number, the same for every display until the track changes
     quiet   it isn't new, only back after something else was shown, so its
             opening shouldn't play again
     """
@@ -39,6 +41,7 @@ class PlayingSource:
         self._show_game = show_game
         self._lock = threading.Lock()
         self._opening = None, 0.0   # (the game, when its opening is over)
+        self._pick = None, 0        # (what's playing, its random number)
         self._shown = None          # the last track that was shown playing
         self._away = False          # whether a game is shown in its place
         self._back = None           # the track that came back after a game
@@ -62,10 +65,15 @@ class PlayingSource:
                     return state, now
             return self._track_state(track), at
 
+    def _pick_for(self, key):
+        if self._pick[0] != key:
+            self._pick = key, random.randrange(1 << 30)
+        return self._pick[1]
+
     def _game_state(self, game, now):
         return {"player": "steam", "bus_name": "", "status": "Playing", "title": game["name"],
                 "file": "", "position": now - game["started"], "length": None,
-                "game": game["app"], "egg": game["egg"],
+                "game": game["app"], "egg": game["egg"], "pick": self._pick_for(("game", game["app"])),
                 "quiet": not game["fresh"] or now - game["seen"] > START_BY}
 
     def _until(self, game, state):
@@ -83,4 +91,4 @@ class PlayingSource:
             self._back = None
         if track and track["status"] == "Playing":
             self._shown = key
-        return track and {**track, "quiet": key == self._back}
+        return track and {**track, "quiet": key == self._back, "pick": self._pick_for(key)}

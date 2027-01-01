@@ -152,6 +152,9 @@ class NowPlayingScreen(Screen):
         egg, name = openings.find(self.eggs, st)
         if egg and egg is st.get("egg"):
             egg = self._ready(egg)      # a game's, so it wasn't known in advance
+        elif egg and egg["decoys"]:
+            size = self.width, self.height
+            egg = {**egg, "intro": load_egg_image(egg["intro"], size, "intro", size)}
         if not name:
             return egg
         return {**egg,

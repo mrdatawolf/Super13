@@ -165,6 +165,7 @@ gets all of its own time.
 - `"beam"`: the first breaks up into rising sparkles, then the second forms out of falling ones.
 - `"pullback"`: the first shrinks away down a long hall as glowing frames pass by, then the second fades in.
 - `"inscription"`: letters of fire are written across the first, burning it away, then flare and cool as the second appears.
+- `"katana"`: a masked swordsman looks in, waves and cuts the first into four. Three pieces fall off the second, and he kicks the last one away.
 
 `titles` lists names that belong to the franchise even when `match` isn't in
 the title. Pausing shows `splash`. The first matching entry wins, so keep

@@ -103,6 +103,28 @@ SCRIPT = (
 # How far each takes the line along.
 ADVANCES = (1.3, 1.35, 1.9, 1.3, 1.95, 1.3)
 
+KATANA_TIME = 7.0       # seconds for a swordsman to cut up one picture and clear it off the next
+# All of these are in seconds from the start. web/katana.js has the same ones.
+CUTS, CUT_TIME = (3.05, 3.55), 0.14     # when each cut is made
+FALLS = 4.15                            # when all but one of the pieces fall
+KICKS = (5.75, 5.9, 6.05, 6.25)         # the leg goes out, hits, goes back, and is down
+WAVES = (2.0, 2.6)
+SWORDSMAN_UP = ((0, -62), (0.1, -62), (0.45, 25), (1.85, 25), (2.05, 57), (2.6, 57), (2.9, 88), (6.45, 88),
+                (6.55, 94), (6.9, -62))     # when, and how far up he is
+LOOKS = ((0, 0, 1), (0.6, 0, 1), (0.75, -1, 1), (1.1, -1, 1), (1.3, 1, 1), (1.6, 1, 1), (1.75, 0, 1), (1.85, 0, 1.5),
+         (2.6, 0, 1.2), (2.9, 0, 0.6), (4.5, 0, 0.6), (4.65, 1, 1.2), (5.15, 1, 1.2), (5.3, 0, 1.3), (5.6, 0, 0.5),
+         (5.7, 1, 0.6), (6.2, 0, 1), (7, 0, 1))      # when, which way, and how wide his eyes are
+# When, x, y, which way the sword points, and how much of it is drawn.
+LEFT_HAND = ((0, -50, 112, -115, 0), (2.6, -50, 112, -115, 0), (2.75, -40, 4, -115, 0), (2.95, -72, 2, -115, 1),
+             (3.5, -72, 2, -115, 1), (3.66, 34, 66, 35, 1), (3.95, -74, 66, 125, 1), (5.15, -74, 66, 125, 1),
+             (5.3, -80, 40, 200, 1), (5.6, -80, 40, 200, 1), (5.75, -76, 60, 150, 1), (6.25, -76, 60, 150, 1),
+             (6.4, -50, 100, 150, 0), (7, -50, 112, 150, 0))
+RIGHT_HAND = ((0, 50, 112, -65, 0), (1.85, 50, 112, -65, 0), (2.05, 62, 2, -65, 0), (2.55, 62, 2, -65, 0),
+              (2.75, 40, 4, -65, 0), (2.95, 72, 2, -65, 1), (3.02, 72, 2, -65, 1), (3.18, -34, 66, 145, 1),
+              (3.45, 74, 66, 55, 1), (5.15, 74, 66, 55, 1), (5.3, 80, 40, -20, 1), (5.6, 80, 40, -20, 1),
+              (5.75, 70, 66, 60, 1), (6.25, 70, 66, 60, 1), (6.38, 36, -12, 60, 0), (6.5, 36, -12, 60, 0),
+              (6.65, 60, -30, 60, 0), (7, 50, 60, 60, 0))
+
 CAR = ((1, ((232, 200), (240, 140), (345, 122), (430, 62), (530, 36), (640, 30), (760, 46), (860, 88), (940, 138),
             (1080, 160), (1160, 194), (1200, 256), (1212, 304), (1250, 364), (1235, 380), (1040, 404), (812, 412),
             (655, 388), (345, 350), (234, 322))),
@@ -867,6 +889,157 @@ def inscription(img, old, new, t):
             d.point((pen + rng.gauss(0, 5), h / 2 + rng.gauss(0, h / 5)), fill=1)
 
 
+# ----------------------------------------------------------------- katana
+
+def _between(keys, now):
+    """The values at a moment, from [(when, values...)], easing between them."""
+    for (a, *before), (b, *after) in zip(keys, keys[1:]):
+        if now < b:
+            part = _smooth((now - a) / (b - a))
+            return [p + (q - p) * part for p, q in zip(before, after)]
+    return keys[-1][1:]
+
+
+def katana_scale(width, height):
+    """How large a unit of the swordsman is."""
+    return min(height / 150, width / 260)
+
+
+def swordsman(seconds, reach):
+    """(how far the head's middle is above the bottom edge, how far to the
+    right, shapes) in the swordsman's own units. reach is how far away the
+    piece to kick is. Shapes are from back to front, around the head's middle:
+    (color, [(x, y, half the thickness)]) for a limb, or
+    (color, (x, y, half the width, half the height)) for an oval."""
+    up, = _between(SWORDSMAN_UP, seconds)
+    look, wide = _between(LOOKS, seconds)
+    hands = [_between(keys, seconds) for keys in (LEFT_HAND, RIGHT_HAND)]
+    if WAVES[0] < seconds < WAVES[1]:
+        hands[1][0] += 9 * math.sin((seconds - WAVES[0]) * 17)
+    kick = _smooth((seconds - KICKS[0]) / (KICKS[1] - KICKS[0])) - _smooth((seconds - KICKS[2]) / (KICKS[3] - KICKS[2]))
+    shapes = []
+    for side, (_, _, _, drawn) in zip((-1, 1), hands):
+        if drawn < 0.5:                 # the swords on his back
+            shapes.append(("steel", [(side * 24, 44, 3.5), (side * 47, 2, 3.5)]))
+    shapes += [("suit", [(0, 36, 11), (0, 50, 15)]),
+               ("suit", [(-24, 62, 15), (24, 62, 15)]),
+               ("suit", [(0, 72, 31), (0, 160, 27)]),
+               ("dark", [(-26, 54, 3.5), (22, 118, 3.5)]), ("dark", [(26, 54, 3.5), (-22, 118, 3.5)])]
+    if kick > 0:
+        x, y = 30 + (reach - 30) * kick, 150 - 128 * kick
+        shapes += [("suit", [(12, 140, 15), (x * 0.5 + 6, y * 0.55 + 52, 13), (x - 6, y, 9)]),
+                   ("dark", [(x - 4, y + 5, 10), (x + 3, y - 17, 7)])]
+    shapes += [("suit", (0, 0, 29, 35)),
+               *(("dark", (side * 13, -2, 10.5, 16)) for side in (-1, 1)),
+               *(("eye", (side * 13 + look * 5, -3, 6, 5.5 * wide)) for side in (-1, 1))]
+    for side, (x, y, way, drawn) in zip((-1, 1), hands):
+        if drawn > 0:
+            dx, dy = math.cos(math.radians(way)), math.sin(math.radians(way))
+            shapes += [("steel", [(x, y, 3.2), (x + dx * 92 * drawn, y + dy * 92 * drawn, 1.8)]),
+                       ("dark", [(x - dx * 16, y - dy * 16, 3.6), (x + dx * 8, y + dy * 8, 3.6)])]
+        shapes += [("suit", [(side * 34, 62, 11), ((side * 34 + x) / 2 + side * 13, (62 + y) / 2 + 12, 9), (x, y, 8)]),
+                   ("dark", (x, y, 8.5, 8.5))]
+    return up, -16 * kick, shapes
+
+
+def katana_cuts(seconds, width, height):
+    """Each cut so far, as (start, end, seconds since it was made)."""
+    lines = (((width, 0), (0, height)), ((0, 0), (width, height)))
+    for (start, end), when in zip(lines, CUTS):
+        part = min(1, (seconds - when) / CUT_TIME)
+        if part > 0:
+            yield start, tuple(s + (e - s) * part for s, e in zip(start, end)), seconds - when - CUT_TIME
+
+
+def katana_pieces(seconds, width, height):
+    """What's left of the picture: (corners, turn in degrees, (x, y) to move,
+    the point it turns around) for each piece that can be seen."""
+    middle, right = (width / 2, height / 2), width
+    fell = seconds - FALLS
+    for corners, late, turn in ((((0, height), (right, height)), 0, 3), (((0, 0), (0, height)), 0.07, 9),
+                                (((0, 0), (right, 0)), 0.16, -5)):
+        drop = max(0, fell - late) / 0.5
+        if drop < 1:
+            yield (middle, *corners), turn * drop, (0, height * 1.15 * drop * drop), middle
+    gone = (seconds - KICKS[1]) / 0.45
+    if gone < 1:
+        swing = 0 if fell < 0 else 5 * (1 - math.exp(-fell * 5) * math.cos(fell * 11))
+        gone = max(0, gone)
+        yield ((middle, (right, 0), (right, height)), swing - 60 * gone,
+               (width * 0.95 * gone, -height * 0.25 * gone), (right, 0))
+
+
+def turned(point, turn, move, around):
+    """Where a point of a piece has got to. Turning is clockwise."""
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    x, y = point[0] - around[0], point[1] - around[1]
+    return around[0] + x * c - y * s + move[0], around[1] + x * s + y * c + move[1]
+
+
+def paste_piece(img, old, piece):
+    """Draw one of katana_pieces() of old. Returns its corners."""
+    corners, turn, move, around = piece
+    mask = Image.new("1" if img.mode == "1" else "L", old.size)
+    ImageDraw.Draw(mask).polygon(corners, fill=255)
+    place = [turned(p, turn, move, around) for p in corners]
+    at = round(move[0]), round(move[1])
+    if turn:
+        old, mask = (i.rotate(-turn, Image.NEAREST, center=around) for i in (old, mask))
+    img.paste(old, at, mask)
+    return place
+
+
+def katana(img, old, new, t):
+    """A masked swordsman looks up over the bottom edge, waves, and cuts old
+    into four. Three pieces fall; he has to kick the last one off new."""
+    w, h = img.size
+    seconds, scale = t * KATANA_TIME, katana_scale(w, h)
+    d = ImageDraw.Draw(img)
+    if seconds < FALLS:
+        img.paste(old)
+    else:
+        img.paste(new)
+        for piece in katana_pieces(seconds, w, h):
+            a, b, c = paste_piece(img, old, piece)
+            d.line([b, a, c], fill=1)
+    for start, end, age in katana_cuts(seconds, w, h):
+        if seconds < FALLS:
+            d.line([start, end], fill=0, width=3)
+            if age < 0.12:
+                d.line([start, end], fill=1, width=2 if age < 0 else 1)
+    up, across, shapes = swordsman(seconds, max(70, min(150, 0.29 * w / scale)))
+    if up <= -60:
+        return
+    big = 4                             # drawn larger, then made smaller
+    lit, whole = (Image.new("L", (w * big, h * big)) for _ in range(2))
+    draw, outline = ImageDraw.Draw(lit), ImageDraw.Draw(whole)
+    s, x0, y0 = scale * big, (w / 2 + across * scale) * big, (h - up * scale) * big
+    for color, shape in shapes:
+        fill = 0 if color == "dark" else 255
+        for grow, ink, on in ((1.1, 255, outline), (0.7 if fill and color != "eye" else 0, 0, draw), (0, fill, draw)):
+            _solid(on, shape, x0, y0, s, grow * big, ink, 0.8 * big)
+    lit, whole = (i.resize((w, h), Image.BOX).point(lambda v: 255 if v > 118 else 0).convert("1") for i in (lit, whole))
+    img.paste(0, (0, 0), whole)
+    img.paste(1, (0, 0), lit)
+
+
+def _solid(d, shape, x0, y0, scale, grow, color, least=0.0):
+    """Draw one of swordsman()'s shapes, grow pixels larger all around."""
+    if isinstance(shape, tuple):
+        x, y, rx, ry = shape
+        x, y, rx, ry = x0 + x * scale, y0 + y * scale, max(least, rx * scale) + grow, max(least, ry * scale) + grow
+        d.ellipse((x - rx, y - ry, x + rx, y + ry), fill=color)
+        return
+    joints = [(x0 + x * scale, y0 + y * scale, max(least, r * scale) + grow) for x, y, r in shape]
+    for x, y, r in joints:
+        d.ellipse((x - r, y - r, x + r, y + r), fill=color)
+    for (ax, ay, a), (bx, by, b) in zip(joints, joints[1:]):
+        far = math.hypot(bx - ax, by - ay) or 1
+        nx, ny = (ay - by) / far, (bx - ax) / far
+        d.polygon([(ax + nx * a, ay + ny * a), (bx + nx * b, by + ny * b),
+                   (bx - nx * b, by - ny * b), (ax - nx * a, ay - ny * a)], fill=color)
+
+
 # name: (function, seconds)
 TRANSITIONS = {
     "scroll": (scroll, 2.0),
@@ -880,6 +1053,7 @@ TRANSITIONS = {
     "beam": (beam, BEAM_TIME),
     "pullback": (pullback, PULLBACK_TIME),
     "inscription": (inscription, INSCRIPTION_TIME),
+    "katana": (katana, KATANA_TIME),
 }
 
 # When a module's `shout` appears, as a part of the transition. For any other,
