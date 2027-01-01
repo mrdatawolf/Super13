@@ -7,6 +7,8 @@ import time
 from types import SimpleNamespace
 
 from .. import config, modules, moduletool, openings
+from ..sources.playing import opening_length
+from ..workers import Preview
 from . import WebWorker
 
 MAX_TITLE = 200
@@ -97,6 +99,23 @@ def phone(site, label, title):
     worker._state = worker._look(time.monotonic())
     site.keep_art(worker.art, MAX_ART)
     return {"module": label, "title": title, "show": worker.message()}
+
+
+def on_displays(site, label, title):
+    """Play the opening on the connected displays, if that's turned on.
+    Returns the types of the displays it plays on."""
+    settings, title, _ = _choose(site.service.config_path, label, title)
+    if not settings["preview_on_displays"]:
+        return []
+    settings["displays"] = {"preview": {**config.DISPLAY_DEFAULTS, "type": "web"}}
+    started = time.monotonic()
+    state = {"player": "", "status": "Playing", "title": title, "file": "", "length": 3000.0,
+             "pick": moduletool.preview_pick()}
+    media = SimpleNamespace(error=None, get=lambda now: ({**state, "position": max(0.0, now - started)}, now))
+    entries = [{**e, **openings.prepare(e)} for e in settings["nowplaying"]["eggs"]]
+    length = opening_length(*openings.find(entries, state))
+    return site.service.show_preview(
+        Preview(settings, SimpleNamespace(media=media), started + length + moduletool.AFTER))
 
 
 def g13(site, label, title):

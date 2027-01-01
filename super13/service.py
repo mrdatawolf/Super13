@@ -127,6 +127,14 @@ class Service:
             w.show_phone_code(host, self.site.port, done)
         return any(w is not page or page.open_on() for w in workers)
 
+    def show_preview(self, preview):
+        """Play a Preview on every display that shows pictures; None ends it.
+        Returns the types of those that are connected, or open on a device."""
+        workers = [w for w in list(self.workers.values()) if w.shows_pictures]
+        for w in workers:
+            w.show_preview(preview)
+        return [w.type for w in workers if w.is_open and (w.type != "web" or w.open_on())]
+
     def command(self, line):
         parts = line.split()
         if not parts:

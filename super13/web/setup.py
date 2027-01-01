@@ -69,6 +69,7 @@ def view(site):
         "screens": SCREEN_NAMES, "displays": displays,
         "date_formats": [[f, datetime.now().strftime(f)] for f in formats],
         "clear_on_exit": settings["clear_on_exit"], "eight_bit": settings["eight_bit"],
+        "preview_on_displays": settings["preview_on_displays"],
         "usb_status": site.service.usb.message,
         **{table: {k: settings[table][k] for k in keys} for table, keys in PLAIN.items()},
     }
@@ -97,7 +98,7 @@ def change(site, data):
         for name, value in data.items():
             if name == "done" and value is True:
                 settings["first_run"] = settings["web"]["settings"] = False
-            elif name in ("clear_on_exit", "eight_bit"):
+            elif name in ("clear_on_exit", "eight_bit", "preview_on_displays"):
                 settings[name] = _checked(True, value, name)
             elif name == "port":
                 if type(value) is not int or not 1024 <= value <= 65535:

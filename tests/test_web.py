@@ -549,6 +549,58 @@ class SetupTest(WebBase):
         for path in ("/modules", "/preview", "/preview.json?module=Films", "/preview.gif"):
             self.assertEqual(self.ask("GET", path)[0].status, 403, path)
 
+    def test_previews_on_displays(self):
+        self.add_modules()
+        for eight_bit in (False, True):
+            with self.subTest(eight_bit=eight_bit):
+                png = os.path.join(self.dir, "out.png")
+                s = self.run_service(
+                    f"first_run = true\neight_bit = {str(eight_bit).lower()}\n"
+                    f'[displays.file]\ndevice = "{png}"\nscreen = "clock"\n'
+                    '[displays.phone]\ntype = "web"\nscreen = "clock"\n')
+                header = {"X-Super13": "1"}
+
+                def send(data):
+                    r, body = self.ask("POST", "/preview", json.dumps(data), header)
+                    return r.status, body
+                file, phone = s.workers["file"], s.workers["phone"]
+
+                def shown():
+                    return file.shown, phone.shown
+
+                def wait(wanted):
+                    end = time.monotonic() + 5
+                    while shown() != wanted and time.monotonic() < end:
+                        time.sleep(0.01)
+                    self.assertEqual(shown(), wanted)
+                wait(("clock", "clock"))
+                self.assertEqual(json.loads(send({"module": "Films"})[1]), {"displays": []})   # it's off
+                self.assertIsNone(file._preview)
+                self.assertEqual(self.post({"preview_on_displays": True})[0], 200)
+                s.check_config()
+                self.assertEqual(json.loads(send({"module": "Films"})[1]), {"displays": ["file"]})
+                wait(("nowplaying", "nowplaying"))
+                told = phone.message()
+                if eight_bit:
+                    self.assertTrue(told["busy"])
+                else:
+                    card = told["opening"]["cards"][0]["src"]
+                    s.site._art = {}
+                    self.assertEqual(self.ask("GET", card)[0].status, 200)
+                self.assertEqual(send({"stop": True})[0], 200)
+                wait(("clock", "clock"))
+                send({"title": "One S01E01"})
+                wait(("nowplaying", "nowplaying"))
+                file._preview.until = 0     # it ends by itself, for all of them
+                wait(("clock", "clock"))
+                self.assertEqual(send({"title": "Else"})[0], 404)
+                self.assertEqual(send({"title": 1})[0], 400)
+                self.assertEqual(self.ask("POST", "/preview", "{}")[0].status, 404)
+                self.post({"done": True})
+                s.check_config()
+                self.assertEqual(send({"module": "Films"})[0], 403)
+                s.stop()
+
     def test_qr_code(self):
         self.run_service("first_run = true")
         r, body = self.ask("GET", "/qr.svg")

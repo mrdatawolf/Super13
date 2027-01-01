@@ -55,6 +55,7 @@ class WebWorker(Worker):
         self.opened = 0             # how many times a page has been opened
         self._pages = {}            # id: (when it last checked in, description)
         self.art = {}               # id: (content type, bytes)
+        self.preview_art = {}       # the same, for the last preview
         self._state = None          # what message() is made from
         self._art_for = {}          # path: description for the page, or None
         self._entries = []
@@ -85,7 +86,8 @@ class WebWorker(Worker):
         if self._screens:
             state, delay = self._draw(now)
         else:
-            state, delay = self._look(now), POLL_TIME
+            preview = self._previewing(now, self._preview_worker)
+            state, delay = (preview or self)._look(now), POLL_TIME
         self._showing(state["screen"])
         if self._differs(state):
             with self.changed:
@@ -94,14 +96,23 @@ class WebWorker(Worker):
                 self.changed.notify_all()
         return delay
 
+    def _preview_worker(self, preview):
+        """Another of these, never started, that works out a preview's state."""
+        worker = WebWorker("preview", preview.settings, None)
+        worker._load(preview.settings, preview.sources)
+        self.preview_art = worker.art       # it's filled in as the pictures are needed
+        return worker
+
     def _draw(self, now):
         """(what the page needs to know, seconds until it may change) when it
         shows a picture drawn here."""
-        screen = pick(self._screens, self.mode, self.options, now)
+        preview = self._previewing(
+            now, lambda p: SCREENS["nowplaying"](p.settings, LOW_RES, p.sources))
+        screen = preview or pick(self._screens, self.mode, self.options, now)
         img = screen.render(now)
         playing = screen.state if screen.name == "nowplaying" else None
         opening, delay = screen.opening(now), screen.next_update(now)
-        notice = None if opening else current(self._sources, now)
+        notice = None if opening or preview else current(self._sources, now)
         if notice:
             age = now - notice.started
             img = notices.draw(notice, age, img.size)
@@ -190,6 +201,7 @@ class WebWorker(Worker):
     def show_phone_code(self, host, port, done):
         """Show the page's QR code on devices that have it open, until done()."""
         address = f"http://{host}:{port}/"
+        self._preview = None
         self._phone_code = {"svg": qr.svg(address).encode(), "address": address}, done
         self._wake.set()
 

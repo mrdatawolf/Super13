@@ -78,6 +78,7 @@ page and the commands rewrite the file, so comments of your own aren't kept.
 first_run = false       # true until setup is finished
 clear_on_exit = true
 eight_bit = false       # the G13's black and white pictures on every display
+preview_on_displays = false     # the settings page's previews play on the displays too
 
 [web]
 port = 5000             # for the phone page and the settings page
@@ -206,7 +207,9 @@ installed.
 The settings page lists the modules too. You can turn each one off, change its
 timing, and preview its opening as a phone and the G13 would show it, with a
 countdown for each step. "Try a
-title" shows which opening a film or show gets.
+title" shows which opening a film or show gets. Turn on "Play previews on the
+displays too" to see them on every connected screen as well. Closing the preview
+puts the screens back. Keyboard and mouse lights don't join in.
 
 The same changes in the config:
 

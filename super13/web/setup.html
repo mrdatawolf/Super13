@@ -49,6 +49,7 @@
       <div id="modules"></div>
       <form class="row" id="try"><span>Try a title<small>See which opening a film or show gets</small></span>
         <span class="controls"><input type="text" id="trytitle" maxlength="200" autocomplete="off" spellcheck="false" placeholder="Andor S01E01" aria-label="Title to try"><button class="small">Preview</button></span></form>
+      <label class="row"><span>Play previews on the displays too<small>On every connected screen, as well as on this page</small></span><input type="checkbox" data-set="preview_on_displays"></label>
       <div class="row"><span>Back up or move<small>Export saves your modules in one file. Import adds them on another computer</small></span>
         <span class="controls"><button class="small" id="export">Export</button><button class="small" id="import">Import</button></span></div>
       <input type="file" id="importfile" accept=".zip,application/zip" aria-label="Modules to import" hidden>
@@ -74,6 +75,7 @@
   <div id="countdown"><p><span id="step"></span><span id="remaining"></span></p><div id="steps"></div></div>
   <h3 id="phonename">Phone</h3><iframe id="onphone" title="The opening on a phone"></iframe>
   <h3 id="g13name">G13</h3><div id="ong13"></div>
+  <p class="note" id="alsoon" role="status" hidden></p>
   <div class="controls"><button id="replay">Play again</button><button id="close" class="plain">Close</button></div>
 </dialog>
 </body>

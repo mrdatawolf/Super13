@@ -30,6 +30,14 @@ def enlarge(img, size):
     return out
 
 
+class Preview:
+    """An opening to play on a display, asked for on the settings page."""
+
+    def __init__(self, settings, sources, until):
+        self.settings, self.sources = settings, sources     # with only what it needs
+        self.until = until          # a time.monotonic() value
+
+
 class Worker(threading.Thread):
     """Runs one display until stopped. It has its own thread, so a slow, broken
     or unplugged display never holds up the others."""
@@ -49,6 +57,8 @@ class Worker(threading.Thread):
         self._wake = threading.Event()
         self._stopping = False
         self._last_error = None
+        self._preview = None
+        self._preview_view = None, None     # (the Preview, what this display shows it with)
 
     # ---------------------------------------------- called by the service
 
@@ -60,7 +70,13 @@ class Worker(threading.Thread):
             self._pending = (settings, sources)
         self._wake.set()
 
+    def show_preview(self, preview):
+        """Play a Preview over the usual screen until it's over. None ends it."""
+        self._preview = preview
+        self._wake.set()
+
     def choose(self, screen):
+        self._preview = None
         self.override = None if screen == self.options["screen"] else screen
         self._wake.set()
 
@@ -104,6 +120,17 @@ class Worker(threading.Thread):
             self._wake.wait(max(0.0, delay - (time.monotonic() - start)))
         self._finish()
         self._close()
+
+    def _previewing(self, now, make):
+        """What make(preview) returned for the one to show now, or None. The
+        usual screens are kept, so a track's own opening isn't played again."""
+        preview = self._preview
+        if not preview or now >= preview.until:
+            self._preview_view = None, None
+            return None
+        if self._preview_view[0] is not preview:
+            self._preview_view = preview, make(preview)
+        return self._preview_view[1]
 
     def _take_settings(self):
         with self._lock:
@@ -164,6 +191,7 @@ class PictureWorker(Worker):
 
     def show_phone_code(self, host, port, done):
         """Show the phone page's QR code until done() is true."""
+        self._preview = None
         self._phone_code = PhoneCodeScreen(host, port, self.display.size, self.display.color), done
         self._wake.set()
 
@@ -178,12 +206,13 @@ class PictureWorker(Worker):
             self.is_open = True
             self._last = self._last_error = None
             log(f"{self.label}: writing to {self.display.where()}")
-        screen = self._pick(now)
+        preview = self._previewing(now, self._preview_screen)
+        screen = preview or self._pick(now)
         self._showing(screen.name)
         img = screen.render(now)
         opening, delay = screen.opening(now), screen.next_update(now)
         self._tend(opening)
-        notice = None if opening or self._phone_code else current(self._sources, now)
+        notice = None if opening or preview or self._phone_code else current(self._sources, now)
         if notice:
             age = now - notice.started
             img = notices.draw(notice, age, (screen.width, screen.height), img.mode != "1")
@@ -207,13 +236,21 @@ class PictureWorker(Worker):
         self._clear_on_exit = settings["clear_on_exit"]
         self._sources = sources
         self.display.options = settings["displays"][self.label]
-        color = self.display.color and not settings["eight_bit"]
-        size = LOW_RES if self.display.color and not color else self.display.size
+        kinds, size = self._kinds(settings)
         old, self._screens = self._screens, {
-            name: cls(settings, size, sources)
-            for name, cls in (COLOR_SCREENS if color else SCREENS).items()}
+            name: cls(settings, size, sources) for name, cls in kinds.items()}
         for s in old.values():
             s.close()
+
+    def _kinds(self, settings):
+        """(the screens that suit this display, by name, the size to draw them)"""
+        color = self.display.color and not settings["eight_bit"]
+        size = LOW_RES if self.display.color and not color else self.display.size
+        return COLOR_SCREENS if color else SCREENS, size
+
+    def _preview_screen(self, preview):
+        kinds, size = self._kinds(preview.settings)
+        return kinds["nowplaying"](preview.settings, size, preview.sources)
 
     def _pick(self, now):
         code = self._phone_code

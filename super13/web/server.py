@@ -13,6 +13,8 @@
     /qr.svg         a QR code of the display's address
     /modules        the easter-egg modules (see eggs.py)
     /preview        the display, playing one opening: ?module=NAME or ?title=TEXT
+                    POST {"module": NAME} or {"title": TEXT} to play it on the
+                    connected displays, or {"stop": true}
     /preview.json, /preview.gif     what it shows, and the same on the G13
 
 It only listens while the display or the settings page is turned on. Anyone on
@@ -118,7 +120,7 @@ class Site:
 
     def art(self, ident):
         worker = self.display()
-        return (worker and worker.art.get(ident)) or self._art.get(ident)
+        return (worker and (worker.art.get(ident) or worker.preview_art.get(ident))) or self._art.get(ident)
 
     def display(self):
         """The web display's worker, or None."""
@@ -328,7 +330,7 @@ class Handler(BaseHTTPRequestHandler):
         # The header can't be sent by another website's page without asking.
         if self.path in ("/modules.zip", "/modules.zip?replace=1") and self.headers.get("X-Super13") == "1":
             return self._import(site)
-        if self.path not in ("/control", "/open", "/settings") or self.headers.get("X-Super13") != "1":
+        if self.path not in ("/control", "/open", "/settings", "/preview") or self.headers.get("X-Super13") != "1":
             return self._send(404, body=b"Not found\n")
         try:
             length = int(self.headers.get("Content-Length", ""))
@@ -347,6 +349,8 @@ class Handler(BaseHTTPRequestHandler):
             except (setup.Refused, config.ConfigError) as e:
                 return self._json(400, {"error": str(e)})
             return self._json(200, setup.view(site))
+        if self.path == "/preview":
+            return self._preview(site, data)
         if self.path == "/open":
             page = data.get("page")
             if not isinstance(page, str) or not re.fullmatch(r"[a-z0-9]{6,32}", page):
@@ -357,6 +361,20 @@ class Handler(BaseHTTPRequestHandler):
         if data.get("action") not in ACTIONS:
             return self._send(400, body=b"Bad request\n")
         return self._send(204 if worker and worker.control(data["action"]) else 409)
+
+    def _preview(self, site, data):
+        if not site.settings_on:
+            return self._json(403, {"error": "The settings page is off."})
+        if data.get("stop") is True:
+            site.service.show_preview(None)
+            return self._json(200, {"displays": []})
+        wanted = [data.get(k, "") for k in ("module", "title")]
+        if not all(isinstance(w, str) for w in wanted):
+            return self._send(400, body=b"Bad request\n")
+        try:
+            return self._json(200, {"displays": eggs.on_displays(site, *wanted)})
+        except eggs.NoPreview as e:
+            return self._json(404, {"error": str(e)})
 
     def _import(self, site):
         if not site.settings_on:

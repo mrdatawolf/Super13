@@ -7,7 +7,7 @@ const LIGHTS = { razer: "keyboard", redragon: "mouse" };     // no pictures; and
 const KINDS = { g13: "Logitech G13", web: "Phone or tablet", arduino: "Arduino screen", razer: "Razer keyboard", redragon: "Redragon mouse", file: "Picture file" };
 const SCREENS = { auto: "Automatic", clock: "Clock", nowplaying: "Now playing", stats: "PC stats" };
 const IDLE = { clock: "Clock", stats: "PC stats", both: "Clock and PC stats in turn" };
-let finished = false, hide = 0, lowRes = false;
+let finished = false, hide = 0, lowRes = false, onDisplays = false;
 
 function make(tag, text, props) {
   const e = Object.assign(document.createElement(tag), props);
@@ -155,6 +155,7 @@ function drawDisplays(s) {
 
 function draw(s, force) {
   lowRes = s.eight_bit;
+  onDisplays = s.preview_on_displays;
   $("form").hidden = false;
   $("heading").textContent = s.first_run ? "Welcome to Super13" : "Super13 settings";
   $("intro").textContent = (s.first_run ? "Choose how you’d like it set up. " : "") + "Changes are saved as you make them.";
@@ -175,6 +176,7 @@ function draw(s, force) {
 
 // ------------------------------------------------------------- easter eggs
 
+let asked = null, sending = Promise.resolve();      // what's previewed, and messages about it to the displays
 let previewing = "", picture = "";      // the preview's query, and its G13 picture
 let started = 0;        // when that picture began, by performance.now()
 
@@ -254,6 +256,8 @@ async function openPreview(what) {
   } catch (e) { return problem(e); }
   say("");
   previewing = query;
+  asked = what;
+  $("alsoon").hidden = true;
   picture = "";
   started = 0;
   $("phonename").hidden = $("onphone").hidden = lowRes;     // it would look the same
@@ -349,9 +353,30 @@ function play() {
   if (old && old.src) URL.revokeObjectURL(old.src);
   $("ong13").replaceChildren(make("img", "", { src: URL.createObjectURL(picture), alt: "The opening on the G13" }));
   started = performance.now();
+  if (onDisplays) playOnDisplays(asked);
   if (lowRes) return;
   $("onphone").onload = () => { $("onphone").style.visibility = previewing ? "" : "hidden"; };
   $("onphone").src = "/preview" + previewing + "&play=" + Date.now();
+}
+
+// One message at a time, so that closing can't overtake playing.
+function playOnDisplays(what) {
+  const query = previewing;
+  sending = sending.then(async () => {
+    let text;
+    try {
+      const { displays } = await ask(what, "/preview");
+      const names = [...new Set(displays)].map((type) => KINDS[type] || type);
+      text = names.length ? `Also playing on: ${names.join(", ")}` : "No displays are connected to play it on";
+    } catch { text = "Couldn’t play it on the displays"; }
+    if (previewing !== query) return;
+    $("alsoon").textContent = text;
+    $("alsoon").hidden = false;
+  });
+}
+
+function stopOnDisplays() {
+  sending = sending.then(() => ask({ stop: true }, "/preview")).catch(() => {});
 }
 
 $("qrclose").onclick = () => $("qr").close();
@@ -360,6 +385,7 @@ $("close").onclick = () => $("preview").close();
 $("preview").onclose = () => {
   if ($("preview").open) return;      // this can arrive after the next one has opened
   previewing = picture = "";
+  if (onDisplays) stopOnDisplays();
   blank();
   $("ong13").replaceChildren();
 };
