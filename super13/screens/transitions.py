@@ -37,6 +37,7 @@ SWUNG, HUNG = 0.17, 0.25        # when the hero is at the middle, and drops
 LANDED, SHOT = 0.31, 0.45       # when they're in a crouch, and fire
 STUCK, SPUN = 0.5, 0.67         # when the web hits, and covers everything
 TEAR = (0.76, 0.97)             # when it's torn open, with new behind it
+WEBBING_TIME = 3.2      # seconds for the web alone, which is all of that from STUCK on
 
 # The hero's two poses, (x, y, half the thickness) at each joint, back to
 # front. They're the ones in web/hero-leap.svg and web/hero-shoot.svg.
@@ -124,6 +125,20 @@ RIGHT_HAND = ((0, 50, 112, -65, 0), (1.85, 50, 112, -65, 0), (2.05, 62, 2, -65, 
               (3.45, 74, 66, 55, 1), (5.15, 74, 66, 55, 1), (5.3, 80, 40, -20, 1), (5.6, 80, 40, -20, 1),
               (5.75, 70, 66, 60, 1), (6.25, 70, 66, 60, 1), (6.38, 36, -12, 60, 0), (6.5, 36, -12, 60, 0),
               (6.65, 60, -30, 60, 0), (7, 50, 60, 60, 0))
+
+TRUNK_TIME = 6.0        # seconds to be shut in the trunk of a car, looked at, and shut in again
+# All of these are in seconds from the start. web/trunk.js has the same ones.
+SLAMS, SLAM_TIME = (0.0, 5.0), 0.3      # when the lid starts to come down
+OPENS = (1.3, 1.5, 1.8, 2.3)            # a crack of light, then it waits, and is open
+# When, which way the left one looks (1 is right), the right one, and how far into a shrug they are.
+GLANCES = ((0, 0, 0, 0), (2.75, 0, 0, 0), (2.95, 1, 0, 0), (3.15, 1, -1, 0), (3.6, 1, -1, 0), (3.85, 0, 0, 0),
+           (4.05, 0, 0, 0), (4.3, 0, 0, 1), (4.6, 0, 0, 1), (4.8, 0, 0, 0), (6, 0, 0, 0))
+
+MONTAGE_TIME = 4.4      # seconds for a trip, in four quick shots
+# All of these are in seconds from the start. web/montage.js has the same ones.
+SHOTS, SHOT_TIME = (0.0, 0.85, 1.7, 2.55), 0.16     # when each slams in, and how long that takes
+SHOT_FROM = ((1, 0), (0, 1), (0, -1), (-1, 0))      # the side each comes from
+STAMPS = (3.35, 3.53, 3.85, 4.1)        # the stamp drops, has landed, lifts, and is gone
 
 CAR = ((1, ((232, 200), (240, 140), (345, 122), (430, 62), (530, 36), (640, 30), (760, 46), (860, 88), (940, 138),
             (1080, 160), (1160, 194), (1200, 256), (1212, 304), (1250, 364), (1235, 380), (1040, 404), (812, 412),
@@ -506,6 +521,23 @@ def web(img, old, new, t):
         _draw_bolt(d, [(hx, hy), (bx, by)], 1)
         d.ellipse([bx - r - 1, by - r - 1, bx + r + 1, by + r + 1], fill=0)
         d.ellipse([bx - r, by - r, bx + r, by + r], fill=1)
+    _draw_web(img, new, t)
+
+
+def web_alone(t):
+    """Where web() is when webbing() is at t."""
+    return STUCK + (1 - STUCK) * t
+
+
+def webbing(img, old, new, t):
+    """A web spins out over old, then tears open on new."""
+    img.paste(old)
+    _draw_web(img, new, web_alone(t))
+
+
+def _draw_web(img, new, t):
+    w, h = img.size
+    d = ImageDraw.Draw(img)
     torn, spun = web_grown(t)
     if torn >= 1:
         img.paste(new)
@@ -1024,7 +1056,11 @@ def katana(img, old, new, t):
 
 
 def _solid(d, shape, x0, y0, scale, grow, color, least=0.0):
-    """Draw one of swordsman()'s shapes, grow pixels larger all around."""
+    """Draw one of swordsman()'s shapes, grow pixels larger all around. One
+    that's made of corners stays as it is."""
+    if isinstance(shape, tuple) and isinstance(shape[0], tuple):
+        d.polygon([(x0 + x * scale, y0 + y * scale) for x, y in shape], fill=color)
+        return
     if isinstance(shape, tuple):
         x, y, rx, ry = shape
         x, y, rx, ry = x0 + x * scale, y0 + y * scale, max(least, rx * scale) + grow, max(least, ry * scale) + grow
@@ -1040,6 +1076,236 @@ def _solid(d, shape, x0, y0, scale, grow, color, least=0.0):
                    (bx - nx * b, by - ny * b), (ax - nx * a, ay - ny * a)], fill=color)
 
 
+# ------------------------------------------------------------------ trunk
+
+def trunk_lid(seconds):
+    """How much of the view the lid covers, from the top, from 0 to 1."""
+    if seconds < SLAMS[0] + SLAM_TIME:
+        return max(0, (seconds - SLAMS[0]) / SLAM_TIME) ** 2
+    if seconds < OPENS[2]:
+        return 1 - 0.08 * _smooth((seconds - OPENS[0]) / (OPENS[1] - OPENS[0]))
+    if seconds < SLAMS[1]:
+        return 0.92 * (1 - _smooth((seconds - OPENS[2]) / (OPENS[3] - OPENS[2])))
+    if seconds < SLAMS[1] + SLAM_TIME:
+        return ((seconds - SLAMS[1]) / SLAM_TIME) ** 2
+    after = (seconds - SLAMS[1] - SLAM_TIME) / 0.3      # it bounces once
+    return 1 - 0.07 * math.sin(after * math.pi) if after < 1 else 1
+
+
+def trunk_scale(width, height):
+    return min(height / 140, width / 250)
+
+
+def trunk_people(seconds, apart):
+    """The two looking in, as shapes like swordsman()'s, from back to front.
+    0, 0 is the middle of the bottom edge; each is apart from that."""
+    left, right, shrug = _between(GLANCES, seconds)
+    shapes = []
+    for side, look, lift in ((-1, left, 0), (1, right, shrug)):
+        x, y = side * apart, -98 + 3 * math.sin(seconds * 1.7 + side)
+        f = x + look * 7            # the middle of the face
+        up = y - 7 * lift
+        if side > 0:                # long hair
+            shapes.append(("suit", [(x, y - 2, 25), (x, y + 22, 24)]))
+        shapes += [("suit", [(x, up + 54, 12), (x - 34, up + 68, 13), (x - 42, y + 150, 20)]),
+                   ("suit", [(x, up + 54, 12), (x + 34, up + 68, 13), (x + 42, y + 150, 20)]), ("suit", [(x, up + 84, 30), (x, y + 150, 44)]),
+                   ("skin", [(x, y + 24, 9), (x, y + 40, 10)]), ("shirt", [(x, y + 50, 14), (x, y + 104, 2)]),
+                   ("suit", [(x, y + 50, 4), (x, y + 96, 5.5)]),
+                   ("suit", (x - look * 2, y - 6, 23, 27)), ("skin", (f, y + 3, 18.5, 25)),
+                   ("suit", [(x + look * 3 - 11, y - 21, 6), (x + look * 3 + 11, y - 21, 6)])]
+        if side < 0:                # dark glasses
+            shapes += [("suit", [(f - 15, y - 3, 1.5), (f + 15, y - 3, 1.5)]),
+                       *(("suit", (f + s * 8 + look * 2, y - 1, 7, 5.5)) for s in (-1, 1)), ("suit", [(f - 5, y + 16, 1.4), (f + 6, y + 15, 1.4)])]
+        else:                       # a moustache
+            shapes += [*(("suit", (f + s * 8 + look * 3, y - 2, 3, 3.5)) for s in (-1, 1)),
+                       ("suit", [(f - 9, y + 15, 2), (f, y + 11, 3), (f + 9, y + 15, 2)])]
+        if lift > 0.05:
+            for s in (-1, 1):
+                hx, hy = x + s * (40 + 24 * lift), y + 104 - 40 * lift
+                shapes += [("suit", [(x + s * 38, up + 70, 13), (x + s * 50, y + 104, 11), (hx, hy, 9)]),
+                           ("skin", (hx + s * 6, hy - 9, 8.5, 9))]
+    return shapes
+
+
+def trunk_sides(size, thick, corner):
+    """A mask of what the sides of the trunk hide."""
+    sides = Image.new("1", size, 1)
+    ImageDraw.Draw(sides).rounded_rectangle((thick, -2 * corner, size[0] - 1 - thick, size[1] - 1 - thick), corner, fill=0)
+    return sides
+
+
+def trunk(img, old, new, t):
+    """A lid slams on old. It opens, two people in suits look in at us from
+    above, and it's slammed again with new on it."""
+    w, h = img.size
+    seconds, scale = t * TRUNK_TIME, trunk_scale(w, h)
+    lid, edge = trunk_lid(seconds), round(h * trunk_lid(seconds))
+    if t <= 0 or t >= 1:
+        img.paste(new if t else old)
+        return
+    d = ImageDraw.Draw(img)
+    if seconds < OPENS[0]:
+        img.paste(old)
+    else:
+        d.rectangle((0, 0, w, h), fill=1)
+        if lid < 0.9:
+            big = 4                     # drawn larger, then made smaller
+            view = Image.new("L", (w * big, h * big), 255)
+            on = ImageDraw.Draw(view)
+            for color, shape in trunk_people(seconds, max(46, min(78, 0.17 * w / scale))):
+                if color == "suit":     # so that they stay apart
+                    _solid(on, shape, w / 2 * big, h * big, scale * big, 0.35 * big, 0, 0.5 * big)
+                else:
+                    _solid(on, shape, w / 2 * big, h * big, scale * big, 0.6 * big, 0)
+                    _solid(on, shape, w / 2 * big, h * big, scale * big, 0, 255)
+            img.paste(view.resize((w, h), Image.BOX).point(lambda v: 255 if v > 128 else 0).convert("1"))
+            img.paste(0, (0, 0), trunk_sides((w, h), 2, 7))
+    if edge > 0:
+        d.rectangle((0, 0, w, edge - 1), fill=0)
+        if seconds >= SLAMS[1]:
+            img.paste(new, (0, edge - h))
+        elif seconds < SLAM_TIME and edge < h:
+            d.line((0, edge, w, edge), fill=1)
+        if 0 < edge < h and seconds >= SLAMS[1]:
+            d.line((0, edge, w, edge), fill=0)
+
+
+# ------------------------------------------------------------------ montage
+
+def montage_scale(width, height):
+    return min(height / 100, width / 170)
+
+
+def montage_shot(shot, age):
+    """(background, shapes) of one of the shots, age seconds into it. They're
+    like swordsman()'s, or a tuple of corners; 0, 0 is the middle."""
+    return (_taxi, _plane, _drink, _passport)[shot](age)
+
+
+def _taxi(age):
+    x, wide = 75 * (1 - _smooth(age / 0.4)), 1000
+    y = 2.5 * math.sin(age * 30) * math.exp(-age * 6)
+
+    def at(*corners):
+        return tuple((x + a, y + b) for a, b in corners)
+    shapes = [("dark", ((-wide, 36), (wide, 36), (wide, wide), (-wide, wide)))]
+    if x > 4:
+        shapes += [("dark", [(x + 80, b, 1.6), (x + 80 + a * x / 75, b, 0.8)]) for a, b in ((60, -24), (95, -4), (70, 16))]
+    shapes += [("dark", at((-11, -34), (-11, -48), (17, -48), (17, -34))), ("lamp", at((-7, -38), (-7, -44), (13, -44), (13, -38))),
+               ("dark", at((-72, 24), (-74, 2), (-67, -6), (-40, -10), (-27, -32), (-18, -37), (34, -37), (44, -32), (57, -8), (69, -3), (71, 24))),
+               ("glass", at((-32, -10), (-21, -30), (-4, -30), (-4, -10))), ("glass", at((3, -10), (3, -30), (32, -30), (38, -26), (46, -10))),
+               ("glass", [(x, y - 4, 1.1), (x, y + 19, 1.1)]), ("glass", [(x + 7, y - 2, 1.3), (x + 14, y - 2, 1.3)]),
+               ("lamp", (x - 68, y + 5, 4.5, 5))]
+    for wheel in (-44, 44):
+        shapes += [("taxi", (x + wheel, 23 + y, 17, 17)), ("dark", (x + wheel, 24, 14, 14)), ("glass", (x + wheel, 24, 5.5, 5.5))]
+    return "taxi", shapes
+
+
+def _plane(age):
+    shapes = []
+    for a, b, size in ((-60, 30, 1), (75, -26, 0.8), (150, 26, 1.1), (-140, -22, 0.9)):
+        puffs = [(a - age * 45 * size + p * size, b - q * size, r * size, r * 0.75 * size) for p, q, r in ((-17, 0, 11), (0, 5, 16), (18, 0, 12))]
+        shapes += [("haze", (p, q, r + 2.4, s + 2.4)) for p, q, r, s in puffs] + [("cloud", puff) for puff in puffs]
+    x, y, turn = -22 + 46 * age, 12 - 24 * age, math.radians(-17)
+    cos, sin = math.cos(turn), math.sin(turn)
+
+    def at(a, b):
+        return x + a * cos - b * sin, y + a * sin + b * cos
+
+    def corners(*points):
+        return tuple(at(a, b) for a, b in points)
+    shapes += [("wing", corners((14, -6), (-16, -32), (-28, -32), (-10, -6))), ("wing", corners((-62, 0), (-78, -33), (-62, -33), (-36, -7))),
+               ("plane", [(*at(a, b), r) for a, b, r in ((-66, -2, 4), (-38, 0, 10.5), (42, 0, 10.5), (62, 3, 5.5))]),
+               *(("porthole", (*at(a, -3), 2.5, 2.5)) for a in range(-30, 41, 10)), ("porthole", corners((50, -6), (59, -2), (58, 1), (49, -1))),
+               ("wing", corners((20, 4), (-28, 40), (-43, 40), (-12, 4)))]
+    return "sky", shapes
+
+
+def _drink(age):
+    wide, lands = 1000, 0.3
+    y = -110 * (1 - min(1, age / lands) ** 2)
+    if age > lands:
+        y = -5 * abs(math.sin((age - lands) * 16)) * math.exp(-(age - lands) * 9)
+    level = -10 + 36 * _smooth((age - 0.48) / 0.27)     # somebody's thirsty
+
+    def side(b):                # how far in the glass is at a height
+        return 23 - (b + 32) * 0.09
+    shapes = [("dark", ((-wide, 34), (wide, 34), (wide, wide), (-wide, wide))),
+              ("dark", tuple((a, b + y) for a, b in ((-29, -32), (-23, 35), (23, 35), (29, -32)))),
+              ("glass", tuple((a, b + y) for a, b in ((-23, -33), (-side(27), 27), (side(27), 27), (23, -33))))]
+    if level < 25:
+        shapes.append(("whiskey", tuple((a, b + y) for a, b in ((-side(level), level), (-side(27), 27), (side(27), 27), (side(level), level)))))
+    ice = min(level, 11) + y if level < 11 else 11 + y
+    shapes += [("dark", ((-12, ice - 3), (4, ice - 6), (7, ice + 10), (-9, ice + 13))), ("glass", ((-9.5, ice - 0.5), (2, ice - 3), (4.5, ice + 8), (-7, ice + 10.5)))]
+    splash = age - lands
+    if 0 < splash < 0.5:
+        for a, up, r in ((-115, 150, 4), (-60, 215, 5), (40, 230, 4), (80, 180, 5.5), (140, 120, 3.5)):
+            shapes.append(("whiskey", (a * splash + (-9 if a < 0 else 9), -26 - up * splash + 420 * splash * splash, r, r * 1.2)))
+    return "bar", shapes
+
+
+def _passport(age):
+    shapes = [("dark", ((-82, -34), (-34, -34), (-34, 32), (-82, 32))), ("photo", ((-78, -30), (-38, -30), (-38, 28), (-78, 28))),
+              ("dark", (-58, -8, 11, 14)), ("dark", ((-76, 28), (-71, 13), (-58, 8), (-45, 13), (-40, 28)))]
+    shapes += [("line", [(-22, b, 1.7), (a, b, 1.7)]) for a, b in ((34, -30), (70, -15), (52, 0), (76, 15), (40, 30))]
+    drops, landed = STAMPS[0] - SHOTS[3], STAMPS[1] - SHOTS[3]
+    (x, y), size = (34, -62 + 90 * _smooth((age - 0.1) / 0.3) - 12 * _smooth((age - 0.55) / 0.2)), 0.65
+    if age > drops:             # it grows until there's nothing else
+        part = min(1, (age - drops) / (landed - drops)) ** 2
+        size = 0.65 + 15.35 * part
+        x, y = x * (1 - part), y + (16 * 17 - y) * part
+
+    def at(*corners):
+        return tuple((x + a * size, y + b * size) for a, b in corners)
+    shapes += [("rim", at((-51, -35), (51, -35), (57, 3), (-57, 3))), ("rim", [(x, y - 50 * size, 9 * size), (x, y - 28 * size, 12 * size)]),
+               ("rim", (x, y - 62 * size, 19 * size, 16 * size)), ("stamp", (x, y - 62 * size, 16 * size, 13 * size)),
+               ("stamp", [(x, y - 52 * size, 6 * size), (x, y - 28 * size, 9 * size)]), ("stamp", at((-45, -32), (45, -32), (51, -6), (-51, -6))),
+               ("ink", at((-51, -6), (51, -6), (51, 0), (-51, 0)))]
+    return "page", shapes
+
+
+def montage_stamp(seconds):
+    """How much of the view the stamp covers, from the top, once it has landed."""
+    return 1 - _smooth((seconds - STAMPS[2]) / (STAMPS[3] - STAMPS[2])) if seconds >= STAMPS[1] else 0
+
+
+def montage_shots(seconds):
+    """[(shot, its age, how far off it still is, from 1 to 0)], the last on top."""
+    shots = [(n, seconds - at, max(0, 1 - (seconds - at) / SHOT_TIME) ** 2) for n, at in enumerate(SHOTS) if seconds > at]
+    return shots[-2:] if shots and shots[-1][2] else shots[-1:]
+
+
+# What's dark on a display with two colors.
+DARK_PARTS = {"dark", "haze", "wing", "plane", "whiskey", "line", "stamp", "ink"}
+
+
+def montage(img, old, new, t):
+    """A taxi, a plane, a drink and a passport slam in, one after the other.
+    The stamp comes down on everything, and leaves new."""
+    w, h = img.size
+    seconds, scale, big = t * MONTAGE_TIME, montage_scale(w, h), 4
+    img.paste(new if seconds >= STAMPS[1] else old)
+    if t <= 0 or t >= 1:
+        return
+    d = ImageDraw.Draw(img)
+    if seconds >= STAMPS[1]:
+        edge = round(h * montage_stamp(seconds))
+        if edge > 0:
+            d.rectangle((0, 0, w, edge - 1), fill=0)
+            if edge < h:
+                d.line((0, edge, w, edge), fill=1)
+        return
+    for shot, age, off in montage_shots(seconds):
+        view = Image.new("L", (w * big, h * big), 255)
+        on = ImageDraw.Draw(view)
+        for color, shape in montage_shot(shot, age)[1]:
+            _solid(on, shape, w / 2 * big, h / 2 * big, scale * big, 0, 0 if color in DARK_PARTS else 255, 0.5 * big)
+        x, y = (round(side * off * size) for side, size in zip(SHOT_FROM[shot], (w, h)))
+        if off:                 # an edge, to tell it from the one before
+            d.rectangle((x - 3, y - 3, x + w + 2, y + h + 2), fill=0)
+        img.paste(view.resize((w, h), Image.BOX).point(lambda v: 255 if v > 128 else 0).convert("1"), (x, y))
+
+
 # name: (function, seconds)
 TRANSITIONS = {
     "scroll": (scroll, 2.0),
@@ -1048,12 +1314,15 @@ TRANSITIONS = {
     "blossoms": (blossoms, BLOSSOM_TIME),
     "kunai": (kunai, KUNAI_TIME),
     "web": (web, WEB_TIME),
+    "webbing": (webbing, WEBBING_TIME),
     "sand": (sand, SAND_TIME),
     "speed": (speed, SPEED_TIME),
     "beam": (beam, BEAM_TIME),
     "pullback": (pullback, PULLBACK_TIME),
     "inscription": (inscription, INSCRIPTION_TIME),
     "katana": (katana, KATANA_TIME),
+    "trunk": (trunk, TRUNK_TIME),
+    "montage": (montage, MONTAGE_TIME),
 }
 
 # When a module's `shout` appears, as a part of the transition. For any other,

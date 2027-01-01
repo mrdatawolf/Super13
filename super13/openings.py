@@ -91,6 +91,11 @@ def name_color(entry):
     return entry["name_color"] if COLOR.fullmatch(entry["name_color"]) else ""
 
 
+def name_edge(entry):
+    """The color along one side of its letters, or "" for none."""
+    return entry["name_edge"] if COLOR.fullmatch(entry["name_edge"]) else ""
+
+
 def series_name(title, pattern):
     """What's left of title without the franchise, for lettering:
     "Star Wars: Andor S01E02" -> "Andor". None if there's no usable name."""

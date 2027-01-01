@@ -15,8 +15,9 @@ import math
 import random
 
 from .openings import SLIDE_TIME
-from .screens.transitions import (COOLED, CROSSING, CUT_TIME, CUTS, FALLS, FLARE, KATANA_TIME, KICKS, PULL, STORM_TIME, STRIKES, TEAR, THROW, WRITTEN,
-                                  written)
+from .screens.transitions import (COOLED, CROSSING, CUT_TIME, CUTS, FALLS, FLARE, KATANA_TIME, KICKS, MONTAGE_TIME, OPENS, PULL, SHOT_FROM,
+                                  SHOT_TIME, SHOTS, SLAM_TIME, SLAMS, SPUN, STAMPS, STORM_TIME, STRIKES, STUCK, TEAR, THROW, TRUNK_TIME, WRITTEN,
+                                  montage_stamp, trunk_lid, web_alone, written)
 
 FADE = 0.4              # seconds to fade in
 WHITE = (1.0, 1.0, 1.0)
@@ -146,6 +147,17 @@ def web(x, y, s, t, color):
     return _mix(((1.0, 0.02, 0.02), glow * (1 - 0.7 * covered)), (WHITE, 0.8 * covered))
 
 
+def webbing(x, y, s, t, color):
+    """A pale web spins out from the middle, then tears open on a dim glow."""
+    dx, dy = x - 0.5, (y - 0.5) * 0.4
+    far, at = math.hypot(dx, dy) * 2, web_alone(t)
+    spun, torn = 1.2 * _part(at, STUCK, SPUN), 1.2 * _part(at, *TEAR)
+    glow = 0.16 + 0.08 * math.sin(s * 2 + x * 4) + 0.2 * _twinkle(x, y, s, 0.8)
+    threads = max(max(0.0, math.cos(far * 22)) ** 2, max(0.0, math.cos(math.atan2(dy, dx) * 8)) ** 6)
+    silk = 0.9 * threads if torn <= far < spun else 0.0
+    return _mix((color or WHITE, glow), (WHITE, silk), (WHITE, _near(far, torn, 0.1) if 0 < torn < 1.2 else 0))
+
+
 def sand(x, y, s, t, color):
     """Dunes rise, then the wind strips them away to the right."""
     dunes = 0.3 + 0.75 * _part(t, 0, 0.45) - 0.55 * _part(t, 0.55, 1)
@@ -217,8 +229,42 @@ def katana(x, y, s, t, color):
     return _mix(*light)
 
 
-EFFECTS = {f.__name__: f for f in (scroll, rain, lightning, blossoms, kunai, web, sand, speed, beam, pullback,
-                                  inscription, katana)}
+def trunk(x, y, s, t, color):
+    """A lid comes down and it's dark. Light gets in from the bottom as it
+    opens, until it's slammed again."""
+    now, gold = t * TRUNK_TIME, color or GOLD
+    glow = _mix((gold, 0.35 + 0.2 * math.sin(s * 2 + x * 3)), ((1.0, 0.03, 0.03), 0.5 * _twinkle(x, y, s)))
+    if now <= 0:
+        return glow
+    shut = _part(y, trunk_lid(now) - 0.1, trunk_lid(now) + 0.02)
+    if now < OPENS[0]:
+        return _mix((glow, shut if now < SLAM_TIME else 0))
+    if now < SLAMS[1] + SLAM_TIME:
+        return _mix(((1.0, 0.55, 0.14), shut * (0.85 + 0.1 * math.sin(s * 1.3 + x * 5))))
+    return _mix((glow, _part(now, SLAMS[1] + SLAM_TIME, TRUNK_TIME)), (WHITE, 0.5 * math.exp(-(now - SLAMS[1] - SLAM_TIME) * 7)))
+
+
+TRIP = ((1.0, 0.62, 0.04), (0.05, 0.4, 1.0), (1.0, 0.22, 0.02), (0.5, 0.75, 0.4))      # a light for each shot
+
+
+def montage(x, y, s, t, color):
+    """A color slams in for each shot, from the side it comes from. The stamp
+    makes it dark, and lifts off a glow."""
+    now, gold = t * MONTAGE_TIME, color or GOLD
+    glow = _mix((gold, 0.4 + 0.2 * math.sin(s * 2 + x * 3)))
+    if now >= STAMPS[1]:
+        return _mix((glow, _part(y, montage_stamp(now) - 0.1, montage_stamp(now) + 0.02)))
+    light = glow
+    for at, (across, down), shade in zip(SHOTS, SHOT_FROM, TRIP):
+        if now > at:
+            far = x if across < 0 else 1 - x if across else y if down < 0 else 1 - y
+            there = _part((now - at) / SHOT_TIME * 1.3 - far, 0, 0.3)
+            light = _mix((light, 1 - there), (shade, there * (0.7 + 0.15 * math.sin(s * 3 + x * 5))))
+    return _mix((light, 1 - _part(now, STAMPS[0], STAMPS[1])))
+
+
+EFFECTS = {f.__name__: f for f in (scroll, rain, lightning, blossoms, kunai, web, webbing, sand, speed, beam, pullback,
+                                  inscription, katana, trunk, montage)}
 
 
 def frame(rows, columns, transition, s, start, length, end, color=None):

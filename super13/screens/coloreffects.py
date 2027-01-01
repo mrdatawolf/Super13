@@ -463,6 +463,18 @@ def web(old, new, t):
         bx, by, r = hx + (w / 2 - hx) * age, hy + (h / 2 - hy) * age, 5 + 17 * age * age
         _thread(d, [(hx, hy), (bx, by)])
         d.ellipse((bx - r, by - r, bx + r, by + r), fill=SILK, outline=NIGHT, width=2)
+    return _webbed(img, new, torn, spun)
+
+
+def webbing(old, new, t):
+    """A web spins out over old, then tears open on new."""
+    torn, spun = timing.web_grown(timing.web_alone(t))
+    return new.copy() if torn >= 1 else _webbed(old.copy(), new, torn, spun)
+
+
+def _webbed(img, new, torn, spun):
+    """img with that much of a web over it, and new where it's torn."""
+    (w, h), d = img.size, ImageDraw.Draw(img)
     if spun > 0:
         joints = timing.web_joints(w, h, 14, 7)
         reach = joints[0][-1][2]
@@ -706,6 +718,78 @@ def katana(old, new, t):
     return img
 
 
-EFFECTS = {"scroll": scroll, "rain": rain, "lightning": lightning, "blossoms": blossoms, "kunai": kunai, "web": web,
+# ------------------------------------------------------------------ trunk
+
+SKY = (246, 190, 92)
+IN_VIEW = {"suit": (20, 17, 20), "skin": (214, 150, 108), "shirt": (250, 244, 230)}
+
+
+def trunk(old, new, t):
+    """A lid slams on old. It opens, two people in suits look in at us from
+    above, and it's slammed again with new on it."""
+    if t <= 0 or t >= 1:
+        return (new if t > 0 else old).copy()
+    w, h = old.size
+    seconds, scale = t * timing.TRUNK_TIME, timing.trunk_scale(w, h)
+    lid = timing.trunk_lid(seconds)
+    edge = round(h * lid)
+    if seconds < timing.OPENS[0]:
+        img = old.copy()
+        d = ImageDraw.Draw(img)
+    else:
+        img = Image.new("RGB", old.size, SKY)
+        d = ImageDraw.Draw(img)
+        if lid < 0.9:
+            for color, shape in timing.trunk_people(seconds, max(46, min(78, 0.17 * w / scale))):
+                if color != "suit":
+                    timing._solid(d, shape, w / 2, h, scale, 2, IN_VIEW["suit"])
+                timing._solid(d, shape, w / 2, h, scale, 0, IN_VIEW[color])
+            img.paste(NIGHT, (0, 0), timing.trunk_sides(old.size, 13, 36))
+    if edge > 0:
+        d.rectangle((0, 0, w, edge), fill=NIGHT)
+        if seconds >= timing.SLAMS[1]:
+            img.paste(plain(new) if lid < 1 else new, (0, edge - h))
+        if edge < h and seconds < timing.SLAM_TIME:
+            d.line((0, edge, w, edge), fill=SKY, width=3)
+    return img
+
+
+# ------------------------------------------------------------------ montage
+
+TRIP = {"dark": (28, 26, 28), "taxi": (244, 196, 48), "lamp": (255, 236, 160), "glass": (226, 238, 236),
+        "sky": (92, 168, 206), "haze": (70, 142, 182), "cloud": (238, 246, 248), "plane": (250, 248, 240), "wing": (196, 48, 40),
+        "porthole": (44, 74, 98), "bar": (206, 112, 62), "whiskey": (150, 66, 14), "page": (224, 218, 190), "photo": (186, 200, 190),
+        "line": (150, 146, 128), "rim": (224, 218, 190), "stamp": (74, 38, 24), "ink": (176, 24, 30)}
+
+
+def montage(old, new, t):
+    """A taxi, a plane, a drink and a passport slam in, one after the other.
+    The stamp comes down on everything, and leaves new."""
+    if t <= 0 or t >= 1:
+        return (new if t > 0 else old).copy()
+    w, h = old.size
+    seconds, scale = t * timing.MONTAGE_TIME, timing.montage_scale(w, h)
+    if seconds >= timing.STAMPS[1]:
+        img, edge = new.copy(), round(h * timing.montage_stamp(seconds))
+        if edge > 0:
+            d = ImageDraw.Draw(img)
+            d.rectangle((0, 0, w, edge), fill=TRIP["stamp"])
+            d.rectangle((0, edge - 8, w, edge), fill=TRIP["ink"])
+        return img
+    img = old.copy()
+    for shot, age, off in timing.montage_shots(seconds):
+        back, shapes = timing.montage_shot(shot, age)
+        view = Image.new("RGB", (w, h), TRIP[back])
+        d = ImageDraw.Draw(view)
+        for color, shape in shapes:
+            timing._solid(d, shape, w / 2, h / 2, scale, 0, TRIP[color])
+        x, y = (round(side * off * size) for side, size in zip(timing.SHOT_FROM[shot], (w, h)))
+        if off:
+            ImageDraw.Draw(img).rectangle((x - 6, y - 6, x + w + 5, y + h + 5), fill=TRIP["dark"])
+        img.paste(view, (x, y))
+    return img
+
+
+EFFECTS = {"scroll": scroll, "rain": rain, "lightning": lightning, "blossoms": blossoms, "kunai": kunai, "web": web, "webbing": webbing,
            "sand": sand, "speed": speed, "beam": beam, "pullback": pullback, "inscription": inscription,
-           "katana": katana}
+           "katana": katana, "trunk": trunk, "montage": montage}

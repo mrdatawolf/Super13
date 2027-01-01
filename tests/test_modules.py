@@ -42,7 +42,7 @@ class ModulesTest(unittest.TestCase):
         got, problems, order = self.load()
         self.assertEqual(problems, [])
         self.assertEqual(order, ["blade runner 2049", "ahsoka", "blade runner", "star wars"])
-        same = {"panel_width": 53, "shout": ""}
+        same = {"name_edge": "", "panel_width": 53, "shout": ""}
         self.assertEqual(got["star wars"], {
             **same, "match": "star wars", "titles": "Andor, Rogue One", "intro": "",
             "series_card": True, "transition": "scroll", "splash_seconds": 5, "name_color": "#ffd60a",
@@ -122,6 +122,15 @@ class ModulesTest(unittest.TestCase):
         self.assertEqual(got["a"], {**config.EGG_DEFAULTS, "match": "a", "titles": "ok",
                                     "splash": self.path("A/splash.png"),
                                     "logo": self.path("A/splash.png")})
+
+    def test_name_edge(self):
+        self.make("A", 'match = "a"\nseries_card = true\nname_edge = "#e0202a"', "franchise")
+        self.make("A/B", 'match = "b"')
+        self.make("C", 'match = "c"\nname_edge = "red"', "splash")
+        entries, problems, _ = self.load()
+        self.assertEqual([entries[m]["name_edge"] for m in "abc"], ["#e0202a", "#e0202a", ""])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("name_edge should be like", problems[0])
 
     def test_decoy(self):
         self.make("Joker", 'match = "joker"\ndecoy = true', "franchise", "splash")

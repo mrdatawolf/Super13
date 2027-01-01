@@ -48,12 +48,15 @@ EFFECTS = {
     "blossoms": (BREATHING, bytes((255, 60, 130)), False),
     "kunai": (FLASHING, bytes((0, 80, 255)), False),
     "web": (BREATHING, bytes((255, 0, 0)), False),
+    "webbing": (BREATHING, bytes((255, 255, 255)), True),
     "sand": (BREATHING, bytes((255, 110, 10)), False),
     "speed": (FLASHING, bytes((95, 232, 60)), True),
     "beam": (BREATHING, GOLD, False),
     "pullback": (MANY_COLORS, bytes((255, 20, 120)), False),
     "inscription": (BREATHING, bytes((255, 130, 20)), False),
     "katana": (BREATHING, bytes((255, 0, 0)), False),
+    "trunk": (BREATHING, GOLD, True),
+    "montage": (BREATHING, GOLD, True),
     "": (BREATHING, GOLD, True),
 }
 

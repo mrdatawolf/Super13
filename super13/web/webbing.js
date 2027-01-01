@@ -110,9 +110,12 @@ function hole(far) {
   return points;
 }
 
+// The webbing transition: only the part from when the web hits.
+const drawWebAlone = (canvas, before, after, t, length) => drawWebbing(canvas, before, after, t, length, true);
+
 // Draw the moment t seconds into it. It's length seconds long.
-function drawWebbing(canvas, before, after, t, length) {
-  const { g, w, h, dpr } = clearCanvas(canvas), p = clamp(t / length);
+function drawWebbing(canvas, before, after, t, length, alone = false) {
+  const { g, w, h, dpr } = clearCanvas(canvas), p = alone ? STUCK + (1 - STUCK) * clamp(t / length) : clamp(t / length);
   const loaded = LEAP.image.complete && CROUCH.image.complete;
   if (!den || den.before !== before || den.w !== w || den.h !== h || (loaded && !den.loaded)) {
     den = spin(before, w, h);
@@ -126,7 +129,8 @@ function drawWebbing(canvas, before, after, t, length) {
   setMask(after, torn > 0 ? "" : "linear-gradient(transparent, transparent)");
   if (torn >= 1) return setMask(before, "linear-gradient(transparent, transparent)");
   // The old one dims as the hero lands, so that they stand out.
-  const dim = `rgba(0, 0, 0, ${1 - 0.68 * smooth((p - HUNG) / (LANDED + 0.03 - HUNG))})`;
+  const dimmed = alone ? 0.35 * spun : 0.68 * smooth((p - HUNG) / (LANDED + 0.03 - HUNG));
+  const dim = `rgba(0, 0, 0, ${1 - dimmed})`;
   setMask(before, `linear-gradient(${dim}, ${dim})`);
   g.save();
   if (torn > 0) {
@@ -142,7 +146,9 @@ function drawWebbing(canvas, before, after, t, length) {
   }
 
   const sinceLanded = (p - LANDED) * length, ground = y0 + 10 * s;
-  if (p < LANDED) {
+  if (alone) {
+    // Nobody to draw.
+  } else if (p < LANDED) {
     let x = x0, y = y0 - 0.03 * h, turn = 0, size = 1;
     if (p < SWUNG) {                // in from the top right, towards us
       const left = (1 - p / SWUNG) ** 1.6;
@@ -183,7 +189,7 @@ function drawWebbing(canvas, before, after, t, length) {
     drawHero(g, den.crouch, x0 + kick, ground + 150 * s * give, s, 0, 1 + give * 0.6, 1 - give);
   }
 
-  if (p >= SHOT && p < STUCK + 0.03) {      // the shot, coming at us
+  if (!alone && p >= SHOT && p < STUCK + 0.03) {      // the shot, coming at us
     const age = clamp((p - SHOT) / (STUCK - SHOT)), gone = clamp((p - STUCK) / 0.03);
     const hx = x0 - 126 * s, hy = ground - 92 * s, x = hx + (x0 - hx) * age, y = hy + (y0 - hy) * age;
     const line = new Path2D(), r = (6 + 46 * age * age) * s;

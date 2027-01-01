@@ -172,9 +172,16 @@ class ColorNowPlaying(ColorScreen):
             return out
         return None
 
-    def _letters(self, text, box, color=INK, max_lines=4):
-        shape = lettering(text, box, max_lines, mode="L", largest=160)
-        return ImageOps.colorize(shape, "black", color)
+    def _name(self, egg, box):
+        """The name to letter, in the module's colors."""
+        edge = openings.name_edge(egg)
+        off = max(2, box[1] // 60) if edge else 0
+        shape = lettering(egg["name"], (box[0] - off, box[1] - off), 4, mode="L", largest=160)
+        img = Image.new("RGB", (shape.width + off, shape.height + off))
+        for i in range(off, 0, -1):
+            img.paste(edge, (i, i), shape)
+        img.paste(openings.name_color(egg) or INK, (0, 0), shape)
+        return img
 
     def _full(self, picture, middle=0.5):
         img = self.new_image()
@@ -215,8 +222,7 @@ class ColorNowPlaying(ColorScreen):
         shown = [self._picture(p, room if i else first) for i, p in enumerate(paths)]
         shown = [p for p in shown if p]
         if name:
-            shown.append(self._letters(name, (self.width - 40, self.height - 60),
-                                       openings.name_color(egg) or INK))
+            shown.append(self._name(self._egg, (self.width - 40, self.height - 60)))
         length = TRANSITIONS.get(egg["transition"], (None, 0.0))[1]
         self._change = EFFECTS.get(egg["transition"]), length
         ends = openings.timeline(len(shown), max(0.0, egg["splash_seconds"]), length)
@@ -306,7 +312,7 @@ class ColorNowPlaying(ColorScreen):
         st, egg, img = self.state, self._egg, self.new_image()
         pattern, left, logo = None, MARGIN + 6, None
         if egg:
-            logo = self._letters(egg["name"], PANEL, openings.name_color(egg) or INK) if egg["name"] else \
+            logo = self._name(egg, PANEL) if egg["name"] else \
                 self._picture(egg["logo"], PANEL)
         self._logo_at = None
         if logo:

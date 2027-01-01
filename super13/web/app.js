@@ -46,6 +46,7 @@ function artwork(art) {
     const el = document.createElement("div");
     el.className = "name";
     if (art.color) el.style.color = art.color;
+    if (art.edge) el.style.textShadow = [1, 2, 3, 4].map((i) => `${i * 0.012}em ${i * 0.012}em ${art.edge}`).join(",");
     return el;
   }
   const el = new Image();
@@ -80,9 +81,9 @@ function drawPanel(art) {
 
 // The transitions drawn on a canvas, each in a file of its own.
 const EFFECTS = { rain: drawRain, lightning: drawLightning, blossoms: drawBlossoms,
-                  kunai: drawKunaiThrow, web: drawWebbing, sand: drawSand,
+                  kunai: drawKunaiThrow, web: drawWebbing, webbing: drawWebAlone, sand: drawSand,
                   speed: drawSpeed, beam: drawBeam, pullback: drawPullback, inscription: drawInscription,
-                  katana: drawKatana };
+                  katana: drawKatana, trunk: drawTrunk, montage: drawMontage };
 
 function setOpening(o) {
   if (opening && o && opening.id === o.id) {

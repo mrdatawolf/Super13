@@ -160,12 +160,15 @@ gets all of its own time.
 - `"blossoms"`: cherry blossoms drift past, and the second appears behind them.
 - `"kunai"`: a kunai on a chain flies across, then drags a fighter back, wiping in the second.
 - `"web"`: a masked hero leaps in, lands and webs the screen, which tears open on the second.
+- `"webbing"`: just the web, without the hero.
 - `"sand"`: dunes rise in a sandstorm and bury the first picture, then the wind strips them off the second.
 - `"speed"`: a car tears the first away as it arrives, races along through speed lines, then shoots off and leaves the second.
 - `"beam"`: the first breaks up into rising sparkles, then the second forms out of falling ones.
 - `"pullback"`: the first shrinks away down a long hall as glowing frames pass by, then the second fades in.
 - `"inscription"`: letters of fire are written across the first, burning it away, then flare and cool as the second appears.
 - `"katana"`: a masked swordsman looks in, waves and cuts the first into four. Three pieces fall off the second, and he kicks the last one away.
+- `"trunk"`: a car's trunk is slammed on the first. Two people in suits open it, look in, and slam it again with the second on the lid.
+- `"montage"`: a taxi, a plane, a drink and a passport slam in one after the other, then a rubber stamp comes down and leaves the second.
 
 `titles` lists names that belong to the franchise even when `match` isn't in
 the title. Pausing shows `splash`. The first matching entry wins, so keep

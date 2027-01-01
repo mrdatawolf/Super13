@@ -125,17 +125,18 @@ Everything that can go in `module.toml`:
 | `series_card` | `true` writes the show's or film's name in large letters after the first picture | `false`, but always on for a show with no `splash` |
 | `decoy` | `true` starts with a random other module's first picture, as if the wrong film were on. It takes the place of `franchise`, and needs a `splash` to follow it. Modules that are turned off aren't used | `false` |
 | `name_color` | the color of that name on color displays, such as `"#ffd60a"` | white |
-| `transition` | from the first picture to the second: `"scroll"`, `"rain"`, `"lightning"`, `"blossoms"`, `"kunai"`, `"web"`, `"sand"`, `"speed"`, `"beam"`, `"pullback"`, `"inscription"`, `"katana"`, or `""` for a straight cut | `""` |
+| `name_edge` | a second color along one side of those letters, such as `"#e0202a"` | none |
+| `transition` | from the first picture to the second: `"scroll"`, `"rain"`, `"lightning"`, `"blossoms"`, `"kunai"`, `"web"`, `"webbing"`, `"sand"`, `"speed"`, `"beam"`, `"pullback"`, `"inscription"`, `"katana"`, `"trunk"`, `"montage"`, or `""` for a straight cut | `""` |
 | `shout` | a few words over the first picture, up to 24 letters. With the kunai they appear as it hits; otherwise they're under the picture from the start, or take its place halfway on a small display. Only shown when there are two pictures | none |
 | `splash_seconds` | how long each picture gets, from 0 to 60 | 6 |
 | `panel_width` | width of the space on the left, in pixels | 53 |
 
-Shows inherit the last six from their franchise. `series_card` isn't
+Shows inherit the last seven from their franchise. `series_card` isn't
 inherited by a show that has its own `splash`.
 
 `transition` starts 2 seconds before the first picture's time is up. The scroll
-takes 2 seconds; the rain takes 3.2, the lightning 2.4, the blossoms 4, the kunai 3.4, the web 4.8,
-the sand 5, the speed 3.6, the beam 4.4, the pullback 4.2, the inscription 4.8 and the katana 7.
+takes 2 seconds; the rain takes 3.2, the lightning 2.4, the blossoms 4, the kunai 3.4, the web 4.8, the webbing 3.2,
+the sand 5, the speed 3.6, the beam 4.4, the pullback 4.2, the inscription 4.8, the katana 7, the trunk 6 and the montage 4.4.
 
 ## Check your work
 

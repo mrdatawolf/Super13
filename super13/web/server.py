@@ -43,7 +43,8 @@ DISPLAY_PAGES = {"/": ("index.html", HTML), "/app.js": ("app.js", JS), "/effects
                  "/kunai.js": ("kunai.js", JS), "/webbing.js": ("webbing.js", JS),
                  "/sand.js": ("sand.js", JS), "/speed.js": ("speed.js", JS),
                  "/beam.js": ("beam.js", JS), "/pullback.js": ("pullback.js", JS),
-                 "/inscription.js": ("inscription.js", JS), "/katana.js": ("katana.js", JS), "/car.svg": ("car.svg", "image/svg+xml"),
+                 "/inscription.js": ("inscription.js", JS), "/katana.js": ("katana.js", JS), "/trunk.js": ("trunk.js", JS),
+                 "/montage.js": ("montage.js", JS), "/car.svg": ("car.svg", "image/svg+xml"),
                  "/hero-leap.svg": ("hero-leap.svg", "image/svg+xml"),
                  "/hero-shoot.svg": ("hero-shoot.svg", "image/svg+xml"),
                  "/style.css": ("style.css", CSS)}

@@ -79,6 +79,11 @@ function swordsman(now, reach) {
 // The outline of a limb or an oval, grow units larger all around.
 function outlineOf(shape, grow) {
   const path = new Path2D();
+  if (shape.corners) {                  // these stay as they are
+    shape.corners.forEach(([x, y]) => path.lineTo(x, y));
+    path.closePath();
+    return path;
+  }
   if (shape.at) {
     const [x, y, rx, ry] = shape.at;
     path.ellipse(x, y, rx + grow, ry + grow, 0, 0, 7);

@@ -29,12 +29,12 @@ import os
 import tomllib
 
 from . import config, pictures
-from .openings import MAX_NAME, MAX_SHOUT, name_color, normalize
+from .openings import MAX_NAME, MAX_SHOUT, name_color, name_edge, normalize
 from .screens.transitions import TRANSITIONS
 
 FILE = "module.toml"
 PICTURES = ("franchise", "splash", "logo")
-INHERITED = ("series_card", "name_color", "transition", "shout", "splash_seconds", "panel_width")
+INHERITED = ("series_card", "name_color", "name_edge", "transition", "shout", "splash_seconds", "panel_width")
 OWN = ("match", "titles", "decoy")
 
 Found = collections.namedtuple("Found", "depth label path entry")
@@ -168,6 +168,9 @@ def _load(path, label, parent, depth, found, problems, choices):
     if s["name_color"] and not name_color(s):
         problem(f"name_color should be like #ffd60a, not {s['name_color'][:20]!r}; ignored")
         s["name_color"] = base["name_color"]
+    if s["name_edge"] and not name_edge(s):
+        problem(f"name_edge should be like #e0202a, not {s['name_edge'][:20]!r}; ignored")
+        s["name_edge"] = base["name_edge"]
     s["shout"] = " ".join(s["shout"].split())
     if len(s["shout"]) > MAX_SHOUT or not s["shout"].isprintable():
         problem(f"shout should be up to {MAX_SHOUT} letters; ignored")
@@ -201,6 +204,7 @@ def _load(path, label, parent, depth, found, problems, choices):
         "logo": art["logo"] or splash or franchise,
         "series_card": letter,
         "name_color": s["name_color"],
+        "name_edge": s["name_edge"],
         "transition": s["transition"],
         "shout": s["shout"],
         "splash_seconds": s["splash_seconds"],

@@ -143,6 +143,8 @@ class WebWorker(Worker):
             letters = {"text": name} if name else None
             if name and openings.name_color(entry):
                 letters["color"] = openings.name_color(entry)
+            if name and openings.name_edge(entry):
+                letters["edge"] = openings.name_edge(entry)
             panel = letters or self._picture(entry["logo"])
             shown = [self._picture(entry[k]) for k in ("intro", "splash")]
             shown = [p for p in shown if p] + ([letters] if name else [])

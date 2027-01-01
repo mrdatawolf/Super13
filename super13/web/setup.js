@@ -280,12 +280,15 @@ const CHANGES = { scroll: ["scrolls away", "Scrolling"], rain: ["the rain starts
                   blossoms: ["the blossoms fall", "Cherry blossoms"],
                   kunai: ["the kunai is thrown", "Kunai"],
                   web: ["the hero leaps in", "Web"],
+                  webbing: ["the web spins", "Web"],
                   sand: ["the sandstorm comes", "Sandstorm"],
                   speed: ["the car arrives", "Car"],
                   beam: ["it beams up", "Transporter beam"],
                   pullback: ["it pulls back", "Pulling back"],
                   inscription: ["the writing starts", "Letters of fire"],
-                  katana: ["someone looks in", "Swordsman"] };
+                  katana: ["someone looks in", "Swordsman"],
+                  trunk: ["the trunk slams", "In the trunk"],
+                  montage: ["the trip starts", "Travel montage"] };
 
 function setSteps(o) {
   steps = [];
