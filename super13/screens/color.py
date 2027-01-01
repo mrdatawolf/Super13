@@ -141,6 +141,9 @@ class ColorNowPlaying(ColorScreen):
         wait = min(POLL_TIME, super().next_update(now))
         return wait if self._event is None else min(wait, max(0.0, self._event - now))
 
+    def opening(self, now):
+        return bool(self.state and self._cards) and now < self._cards[-1][0] + openings.SLIDE_TIME
+
     # ------------------------------------------------------------ pictures
 
     def _picture(self, path, box):
@@ -333,15 +336,21 @@ class ColorNowPlaying(ColorScreen):
         pos, length = st["position"], st["length"]
         if pos is not None and st["status"] == "Playing":
             pos += now - self._polled_at
-        if length:
-            pos = None if pos is None else min(pos, length)
+        game, download = st.get("game"), st.get("download")
+        if length or download:
+            pos = None if pos is None or not length else min(pos, length)
             d.rounded_rectangle((left, 210, left + wide, 219), 4, fill=LINE)
-            end = left + round(wide * max(0.0, pos or 0.0) / length)
+            end = left + round(wide * (download[0] or 0.0 if download else max(0.0, pos or 0.0) / length))
             if end - left >= 9:
                 d.rounded_rectangle((left, 210, end, 219), 4, fill=ACCENT)
-        times = fmt_time(pos) + (" played" if st.get("game") else f" / {fmt_time(length)}" if length else "")
+        times = f"Downloading {download[1]}" if download else \
+            fmt_time(pos) + (" played" if game else f" / {fmt_time(length)}" if length else "")
         d.text((left, 245), times, font=self.font(24), fill=INK, anchor="lm")
         if st["status"] == "Playing":
+            facts = [st["hours"] and f"{st['hours']} in all",
+                     st["progress"] and "%d of %d achievements" % st["progress"]] if game else []
+            for i, fact in enumerate(f for f in facts if f):
+                d.text((left, 278 + 26 * i), fact, font=self.font(20), fill=DIM, anchor="lm")
             if length and pos is not None:
                 d.text((left, 278), f"-{fmt_time(length - pos)}", font=self.font(24), fill=DIM,
                        anchor="lm")

@@ -5,7 +5,7 @@
 The mouse has no way to change its light for a moment: every change is saved in
 its own memory, which wears out in the end. So an opening makes just two
 changes, to one of the mouse's own effects and back, and only the first few
-openings each day do. Nothing but the light's color, effect and speed is ever
+openings or rare achievements each day do. Nothing but the light's color, effect and speed is ever
 written: not the buttons, DPI or profiles.
 
 What it was like before is kept in a file until it's been put back, in case
@@ -176,7 +176,7 @@ class State:
 
 class MouseWorker(LightWorker):
     type = "redragon"
-    plain_games = False     # they would use up the day's openings
+    plain_games = plain_notices = False     # they would use up the day's openings
 
     def __init__(self, name, settings, sources):
         super().__init__(name, settings, sources)

@@ -7,6 +7,7 @@ import os
 from . import openings
 from .screens.transitions import TRANSITIONS
 from .sources.media import POLL_TIME
+from .sources.notices import current
 from .workers import Worker
 
 
@@ -14,20 +15,27 @@ def rgb(color):
     return bytes.fromhex(color[1:])
 
 
+# The colors of announcements, and how long the lights join in for.
+NOTICES = {"achievement": "#ffa010", "ready": "#20ff60"}
+NOTICE_SWEEP, NOTICE_TIME = 1.4, 5.0
+
+
 class Opening:
     """One opening. Times other than started are in seconds since then."""
 
-    def __init__(self, started, transition, start, length, end, color):
+    def __init__(self, started, transition, start, length, end, color, notice=None):
         self.started = started
         self.transition = transition    # its name, or "" if there isn't one
         self.start, self.length = start, length     # of the transition
         self.end = end
         self.color = color              # the module's, as three bytes, or None
+        self.notice = notice            # the id of the announcement it's for, if it's for one
 
 
 class LightWorker(Worker):
     shows_pictures = False
     plain_games = True      # whether to join in for games that have no module
+    plain_notices = True    # whether to join in for more than the rare ones
     resting = False         # whether it's leaving easter eggs alone for now
 
     def __init__(self, name, settings, sources):
@@ -36,6 +44,7 @@ class LightWorker(Worker):
         self._playing_id = None     # what the last opening was for
         self._waiting = False       # for the track to start playing
         self._opening = None
+        self._noticed = None        # the last announcement that was seen
 
     # ---------------------------------------------- for each kind of light
 
@@ -64,6 +73,7 @@ class LightWorker(Worker):
             self.is_open = True
             self._last_error = None
         self._look(now)
+        self._look_for_notices(now)
         if self._opening:
             if now - self._opening.started < self._opening.end:
                 self._showing("lights")
@@ -77,7 +87,8 @@ class LightWorker(Worker):
         media, _ = self._sources.media.get(now)
         if not media:
             self._playing_id = None
-            self._end()
+            if not (self._opening and self._opening.notice):
+                self._end()
             return
         entry, name = openings.find(self._entries, media)
         playing = openings.playing_id(media, entry)
@@ -88,6 +99,15 @@ class LightWorker(Worker):
             self._waiting = False
             wanted = entry and (self.plain_games or entry is not media.get("egg"))
             self._opening = self._plan(entry, name, now) if wanted else None
+
+    def _look_for_notices(self, now):
+        notice = current(self._sources, now)
+        if not notice or notice.id == self._noticed:
+            return
+        self._noticed = notice.id
+        if notice.kind in NOTICES and not self._opening and (self.plain_notices or notice.rare):
+            self._opening = Opening(now, "trophy", 0.0, NOTICE_SWEEP, NOTICE_TIME,
+                                    rgb(NOTICES[notice.kind]), notice.id)
 
     def _plan(self, entry, name, now):
         count = bool(name) + sum(bool(entry[k]) and os.path.isfile(os.path.expanduser(entry[k]))

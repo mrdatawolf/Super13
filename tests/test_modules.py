@@ -42,7 +42,7 @@ class ModulesTest(unittest.TestCase):
         got, problems, order = self.load()
         self.assertEqual(problems, [])
         self.assertEqual(order, ["blade runner 2049", "ahsoka", "blade runner", "star wars"])
-        same = {"name_edge": "", "panel_width": 53, "shout": ""}
+        same = {"name_edge": "", "studios": "", "panel_width": 53, "shout": ""}
         self.assertEqual(got["star wars"], {
             **same, "match": "star wars", "titles": "Andor, Rogue One", "intro": "",
             "series_card": True, "transition": "scroll", "splash_seconds": 5, "name_color": "#ffd60a",

@@ -43,6 +43,7 @@
       <h1 id="title"></h1>
       <div id="bar"><div id="fill"></div></div>
       <div id="times"><span id="elapsed"></span><span id="left"></span></div>
+      <p id="facts" hidden></p>
       <div id="controls">
         <button data-action="previous" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2.5v14H6zM19 5v14l-9.5-7z"/></svg></button>
         <button data-action="playpause" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path id="playicon" d=""/></svg></button>
@@ -54,6 +55,8 @@
   <section id="lcd" hidden><canvas id="pixels"></canvas></section>
 </main>
 <div id="opening" hidden><canvas id="effects"></canvas></div>
+<div id="notice" hidden><svg viewBox="0 0 100 100" aria-hidden="true"><path id="noticeicon" d=""/></svg>
+  <div><h2></h2><strong></strong><p></p></div></div>
 <div id="code" hidden><img id="codeimage" alt="QR code of the address"><div><h2>Add another device</h2>
   <p>Scan this with its camera, or open</p><p><b id="codeaddress"></b></p></div></div>
 <div id="offline" hidden><div><h2>Can’t reach the computer</h2>

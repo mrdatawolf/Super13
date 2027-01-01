@@ -79,6 +79,9 @@ DEFAULTS = {
     "steam": {
         "enabled": True,       # an opening when a Steam game starts
         "show_game": True,     # then show the game when no track is playing
+        "achievements": True,  # announce achievements
+        "welcome_back": True,  # say how long it's been since the game was last played
+        "downloads": True,     # show downloads, and announce new games that are ready
     },
 }
 
@@ -96,6 +99,7 @@ DEFAULTS = {
 EGG_DEFAULTS = {
     "match": "",
     "titles": "",
+    "studios": "",
     "intro": "",
     "series_card": False,
     "name_color": "",
@@ -131,8 +135,12 @@ COMMENTS = {
     "player": 'MPRIS player name such as "vlc"; empty means whichever is playing',
     "show_paused": "in auto mode, keep showing a paused player instead of the clock",
     "show_game": "while a Steam game runs and nothing else is playing, show its name and how long it's been played",
+    "achievements": "announce achievements on every display when they're unlocked",
+    "welcome_back": "after the opening, say how long it's been if the game wasn't played for two months or more",
+    "downloads": "show a large download while nothing else is playing, and announce a new game when it's ready",
     "match": "text to look for in the title or file name (case-insensitive)",
     "titles": "more names to look for, separated by commas",
+    "studios": "for Steam games: developers, publishers or franchises whose games all match, separated by commas",
     "intro": "full-screen image shown before the splash, e.g. the franchise's",
     "series_card": "after the splash, letter the show's name and use it in the left panel",
     "name_color": "for the lettered name on color displays, such as \"#ffd60a\"",

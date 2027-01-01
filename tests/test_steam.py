@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -10,9 +11,10 @@ from unittest import mock
 from PIL import Image, ImageDraw
 
 from super13 import config, keyboard, mouse, openings
-from super13.screens import COLOR_SCREENS, SCREENS
-from super13.sources import playing, steam
+from super13.screens import COLOR_SCREENS, SCREENS, notice
+from super13.sources import notices, playing, steam, steamfiles
 from super13.web import WebWorker
+from super13.workers import PictureWorker
 
 NAME = "Moon Snails: Tides"
 
@@ -275,6 +277,238 @@ class PlayingTest(Base):
             self.assertFalse(low.opening(now))
             self.assertEqual(color._cards, [])
             self.assertIsNone(state["opening"])
+
+
+def binary(data):
+    """Steam's binary format."""
+    out = b""
+    for key, v in data.items():
+        k = key.encode() + b"\0"
+        out += b"\0" + k + binary(v) if isinstance(v, dict) else \
+            b"\1" + k + v.encode() + b"\0" if isinstance(v, str) else b"\2" + k + v.to_bytes(4, "little")
+    return out + b"\x08"
+
+
+class FilesTest(Base):
+    """What's in Steam's own files."""
+
+    def setUp(self):
+        super().setUp()
+        self.config = f"{self.root}/userdata/7/config"
+        for folder in (f"{self.config}/librarycache", f"{self.root}/appcache/stats", f"{self.root}/logs"):
+            os.makedirs(folder)
+        self.install()
+        self.played(600, 0)
+        self.stats = f"{self.root}/appcache/stats/UserGameStats"
+        bits = {str(i): {"name": f"A{i}", "display": {"name": {"english": f"Prize {i}", "token": "X"}}} for i in range(6)}
+        with open(f"{self.stats}Schema_42.bin", "wb") as f:
+            f.write(binary({"42": {"stats": {"1": {"bits": bits, "type": "ACHIEVEMENTS"}}, "gamename": NAME}}))
+        with open(f"{self.config}/librarycache/42.json", "w") as f:
+            f.write(json.dumps([["achievements", {"version": 2, "data": {"vecHighlight": [
+                {"strID": "A1", "bAchieved": False, "rtUnlocked": 0, "flAchieved": 2.5}]}}],
+                ["associations", {"data": {"rgDevelopers": [{"strName": "Snail Works"}], "rgPublishers": []}}]])
+                + "left over]]")
+        self.unlock({0: 1000})
+
+    def played(self, minutes, last):
+        with open(f"{self.config}/localconfig.vdf", "w") as f:
+            f.write('"UserLocalConfigStore"\n{\n"Software"\n{\n"Valve"\n{\n"Steam"\n{\n"apps"\n{\n"42"\n{\n'
+                    f'"LastPlayed"\t"{int(last)}"\n"Playtime"\t"{minutes}"\n}}\n}}\n}}\n}}\n}}\n}}\n')
+
+    def unlock(self, times):
+        with open(f"{self.stats}_7_42.bin", "wb") as f:
+            f.write(binary({"cache": {"1": {"data": sum(1 << i for i in times), "AchievementTimes": {
+                str(i): int(t) for i, t in times.items()}}}}))
+
+    def log(self, *lines, ago=0):
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - ago))
+        with open(f"{self.root}/logs/content_log.txt", "a") as f:
+            f.writelines(f"[{stamp}] {line}\n" for line in lines)
+
+    def follow(self, **options):
+        said = notices.Notices()
+        media = SimpleNamespace(error=None, get=lambda now: (None, now))
+        source = steam.SteamSource(notices=said, **options)
+        return playing.PlayingSource(media, source, [], notices=said), said
+
+    def test_reading(self):
+        found = steamfiles.achievements(self.root, "7", "42")
+        self.assertEqual(len(found), 6)
+        self.assertEqual((found["A0"], found["A1"]), (("Prize 0", 1000, None), ("Prize 1", 0, 2.5)))
+        self.assertEqual(steamfiles.makers(self.root, "7", "42"), ["Snail Works"])
+        self.assertEqual(steamfiles.playing_times(self.root, "7"), {"42": (600, 0)})
+        self.assertEqual(steamfiles.user(self.root), "7")
+
+    def test_damaged_files(self):
+        for path in (f"{self.stats}_7_42.bin", f"{self.stats}Schema_42.bin",
+                     f"{self.config}/librarycache/42.json", f"{self.config}/localconfig.vdf"):
+            with open(path, "rb") as f:
+                data = f.read()
+            for bad in (b"", data[:len(data) // 2], b"\0" * 300, b'{"a": [1]}', b'[1, ["achievements", 3]]', bytes(range(256))):
+                with open(path, "wb") as f:
+                    f.write(bad)
+                steamfiles.achievements(self.root, "7", "42")
+                steamfiles.makers(self.root, "7", "42")
+                steamfiles.playing_times(self.root, "7")
+            with open(path, "wb") as f:
+                f.write(data)
+        self.assertEqual(len(steamfiles.achievements(self.root, "7", "42")), 6)
+
+    def test_an_achievement(self):
+        source, said = self.follow()
+        self.launch()
+        state = source.get(0)[0]
+        self.assertEqual((state["progress"], state["hours"], state["makers"]), ((1, 6), "10 hours", ["Snail Works"]))
+        self.unlock({0: 1000, 1: time.time(), 3: 2000})     # the last is from another computer, long ago
+        self.assertEqual(source.get(2)[0]["progress"], (3, 6))
+        n = said.get(40)
+        self.assertEqual((n.kind, n.text, n.notes, n.rare), ("achievement", "Prize 1", ["3 of 6", "2.5% of players"], True))
+        self.assertIsNone(said.get(50))
+        self.quit()                     # Steam may only save one when the game ends
+        source.get(52)
+        self.unlock({0: 1000, 1: time.time(), 3: 2000, 4: time.time()})
+        source.get(60)
+        self.assertEqual(said.get(60).text, "Prize 4")
+        source.get(60 + steam.LATE * 2)
+        self.assertIsNone(source.steam._watched)
+
+    def test_many_at_once_or_none_wanted(self):
+        for wanted in (True, False):
+            self.unlock({0: 1000})
+            source, said = self.follow(achievements=wanted)
+            self.launch()
+            source.get(0)
+            self.unlock({i: time.time() for i in range(5)})
+            self.assertEqual(source.get(2)[0]["progress"], (5, 6))
+            n = said.get(40)
+            self.assertEqual(n and n.text, "4 achievements" if wanted else None)
+
+    def test_welcome_back(self):
+        for days, want in ((1, None), (59, None), (213, "It's been 7 months"), (370, "It's been a year"),
+                           (1100, "It's been 3 years")):
+            self.assertEqual(steam.how_long(days), want)
+        self.played(600, time.time() - 213 * 86400)
+        source, said = self.follow()
+        source.get(0)
+        self.launch()
+        self.played(600, time.time())       # Steam has already noted the launch
+        source.get(2)
+        over = source._opening[1]
+        self.assertIsNone(said.get(over - 0.1))     # not over the opening
+        self.assertEqual(said.get(over).text, "It's been 7 months")
+
+    def test_a_download(self):
+        self.log("AppID 42 state changed : Update Required,")
+        source, said = self.follow()
+        self.assertIsNone(source.get(0)[0])
+        self.log("AppID 42 Shader update changed : Running Update,",
+                 "AppID 42 update started : download 0/900000000, store 0/0")
+        self.assertIsNone(source.get(2)[0])         # only shaders
+        self.log("AppID 42 App update changed : Running Update,Preallocating,",
+                 "AppID 42 update started : download 0/1000000000, store 0/0",
+                 "AppID 42 state changed : Update Required,Update Running,Update Started,", ago=10)
+        self.assertEqual(source.get(4)[0]["download"], (None, "1.0 GB"))
+        self.log("Current download rate: 400.000 Mbps")
+        state = source.get(6)[0]
+        self.assertAlmostEqual(state["download"][0], 0.5, delta=0.12)
+        for name, size in (("nowplaying", (160, 43)),):
+            sources = SimpleNamespace(media=source, stats=None)
+            self.assertIsNotNone(SCREENS[name](self.settings(), size, sources).render(6).getbbox())
+            self.assertIsNotNone(COLOR_SCREENS[name](self.settings(), (480, 320), sources).render(6).getbbox())
+        self.assertIsNone(said.get(7))
+        self.log("AppID 42 state changed : Fully Installed,")
+        self.assertIsNone(source.get(8)[0])
+        self.assertEqual((said.get(8).kind, said.get(8).text), ("ready", NAME))
+        self.log("AppID 42 state changed : Update Required,Fully Installed,",
+                 "AppID 42 state changed : Fully Installed,")       # only an update
+        source.get(10)
+        self.assertIsNone(said.get(30))
+
+    def test_a_folder_with_two_names(self):
+        os.symlink(self.root, self.root + "2")
+        with mock.patch.object(steam, "ROOTS", (self.root, self.root + "2")):
+            self.log("AppID 42 state changed : Update Required,")
+            source, said = self.follow()
+            source.get(0)
+            self.log("AppID 42 state changed : Fully Installed,")
+            source.get(2)
+        self.assertTrue(said.get(2))
+        self.assertIsNone(said.get(20))
+
+    def test_a_download_that_was_cut_off(self):
+        self.log("AppID 42 App update changed : Downloading,",
+                 "AppID 42 update started : download 0/1000000000, store 0/0", ago=steamfiles.QUIET + 60)
+        self.assertIsNone(self.follow()[0].get(0)[0])
+
+    def settings(self):
+        return config.load("/none")[0]
+
+    def test_studios(self):
+        def entry(match, **more):
+            return {**config.EGG_DEFAULTS, "match": match, **more}
+        entries = [openings.prepare(e) for e in (
+            entry("snail works", studios="Other, Snail  Works", series_card=True), entry("tides"))]
+        state = {"title": NAME, "file": "", "makers": ["snail works"], "egg": None}
+        self.assertEqual(openings.find(entries, state)[0]["match"], " tides ")     # its own name comes first
+        found, name = openings.find(entries[:1], state)
+        self.assertEqual((found["match"], name), (" snail works ", NAME.upper()))
+        self.assertIsNone(openings.find(entries[:1], {**state, "makers": ["Snail"]})[0])
+        del state["makers"]
+        self.assertIsNone(openings.find(entries[:1], state)[0])
+
+    def test_every_display_announces(self):
+        said = notices.Notices()
+        settings = self.settings()
+        settings["displays"] = {n: {**config.DISPLAY_DEFAULTS, "type": t}
+                                for n, t in (("p", "web"), ("k", "razer"), ("m", "redragon"), ("f", "file"))}
+        sources = SimpleNamespace(media=SimpleNamespace(error=None, get=lambda now: (None, now)),
+                                  stats=None, notices=said)
+        page = WebWorker("p", settings, sources)
+        lights = keyboard.KeyboardWorker("k", settings, sources)
+        with mock.patch.object(mouse, "STATE", f"{self.root}/mouse.json"):
+            mice = mouse.MouseWorker("m", settings, sources)
+        picture = PictureWorker("f", settings, sources)
+        picture.display = mock.Mock(size=(160, 43), color=False, options={})
+        for w in (page, lights, mice, picture):
+            w._load(settings, sources)
+            w.is_open = True
+        lights._write, mice._play, mice._restore = mock.Mock(), mock.Mock(return_value=1), mock.Mock()
+        now = time.monotonic()
+        for i, rare in enumerate((False, True)):
+            now += 20
+            said.post("achievement", "Achievement unlocked", "Prize", ["1 of 6", "3% of players"], rare)
+            self.assertEqual(page._look(now)["notice"]["text"], "Prize")
+            lights._step(now)
+            lights._step(now + 1)           # nothing is playing, which doesn't end it
+            self.assertEqual(lights._opening.transition, "trophy")
+            mice._step(now)
+            self.assertEqual(bool(mice._opening), rare)
+            picture._step(now + 1)
+            shown = picture.display.show.call_args[0][0]
+            self.assertEqual(shown.tobytes(), notice.draw(said.get(now + 1), 1, (160, 43)).tobytes())
+            lights._step(now + 8)
+            self.assertIsNone(lights._opening)
+            self.assertIsNone(page._look(now + 8)["notice"])
+        said.post("back", "Welcome back", "It's been a year")
+        lights._step(now + 30)
+        self.assertIsNone(lights._opening)
+
+    def test_announcements_take_turns(self):
+        said = notices.Notices()
+        said.post("ready", "a", "1", after=5)
+        said.post("ready", "a", "2")
+        self.assertEqual([said.get(t) and said.get(t).text for t in (0, 5, 6.2, 7, 12, 14)],
+                         ["2", "2", None, "1", "1", None])
+
+    def test_drawing(self):
+        for kind in notice.COLORS:
+            for text in ("X", "A very long name for an achievement: " * 2):
+                n = notices.Notice(1, kind, "Achievement unlocked", text, ["1 of 2", "3% of players"], False, 0, 0)
+                for size, color in (((160, 43), False), ((480, 320), True)):
+                    for age in (0, 0.15, 0.29, 1):
+                        img = notice.draw(n, age, size, color)
+                        self.assertEqual(img.size, size)
+                        self.assertIsNotNone(img.getbbox())
 
 
 if __name__ == "__main__":

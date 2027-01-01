@@ -232,7 +232,7 @@ class ColorScreensTest(unittest.TestCase):
         self.full = {"cpu": {"percent": 100, "temp": 60}, "memory": {"used": gb, "total": 2 * gb},
                      "gpu": {"percent": 0, "temp": None, "used": None, "total": None},
                      "network": {"down": 1e9, "up": 0}}
-        self.sources = mock.Mock(media=self.media, stats=mock.Mock(get=lambda now: self.stats))
+        self.sources = mock.Mock(media=self.media, notices=None, stats=mock.Mock(get=lambda now: self.stats))
 
     def screen(self, name):
         return COLOR_SCREENS[name](self.settings, SIZE, self.sources)

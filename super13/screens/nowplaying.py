@@ -307,12 +307,18 @@ class NowPlayingScreen(Screen):
         """The normal layout, drawn from column x0 to the right edge."""
         length = st["length"]
         timed = pos is not None and length
+        game, download = st.get("game"), st.get("download")
+        extra = None
+        if game:
+            extra = st.get("hours"), st.get("progress") and "%d of %d" % st["progress"]
+        elif download:
+            extra = download
         # Everything but the title. It changes about once a second, while a
         # scrolling title moves many times.
         shows = (x0, clock_text(self.twelve) if self.show_clock else None, st["status"],
-                 fmt_time(pos), None if st.get("game") else fmt_time(length),
+                 fmt_time(pos), None if game or download else fmt_time(length),
                  f"-{fmt_time(length - pos)}" if timed else None,
-                 int((self.width - x0 - 4) * min(1.0, max(0.0, pos / length))) if timed else 0)
+                 int((self.width - x0 - 4) * min(1.0, max(0.0, pos / length))) if timed else 0, game and "game" or download and "download", extra)
         if self._details is None or self._details[0] != shows:
             self._details = shows, *self._draw_details(*shows)
         _, details, title_w = self._details
@@ -344,9 +350,16 @@ class NowPlayingScreen(Screen):
         ImageDraw.Draw(text).text((-l, -tp), title, font=self.title_font, fill=1)
         return text
 
-    def _draw_details(self, x0, clock, status, elapsed, total, remaining, fill_w):
+    def _bar(self, d, x0, fill_w):
+        by0, by1 = self.height - 8, self.height - 2
+        d.rectangle([x0, by0, self.width - 1, by1], outline=1)
+        if fill_w > 0:
+            d.rectangle([x0 + 2, by0 + 2, x0 + 1 + fill_w, by1 - 2], fill=1)
+
+    def _draw_details(self, x0, clock, status, elapsed, total, remaining, fill_w, kind=None, extra=None):
         """The clock, status, times and progress bar. Returns the image and the
-        width left for the title."""
+        width left for the title. kind is "game" or "download" if it's not a
+        track, and extra what there is to say about it."""
         img = self.new_image()
         d = ImageDraw.Draw(img)
         # Clock badge (light background, dark digits) in the top-right corner.
@@ -358,8 +371,22 @@ class NowPlayingScreen(Screen):
             d.text((bx + 2 - l, 7 - (b + tp) // 2), clock, font=self.time_font, fill=0)
             title_w = bx - 3 - x0
 
+        if kind == "download":
+            share, words = extra
+            # An arrow coming down onto a line.
+            d.rectangle((x0 + 4, 18, x0 + 5, 22), fill=1)
+            d.polygon((x0 + 1, 22, x0 + 8, 22, x0 + 5, 26, x0 + 4, 26), fill=1)
+            d.line((x0 + 1, 28, x0 + 8, 28), fill=1)
+            for text, font in (f"Downloading {words}", self.time_font), (words, self.time_font), (words, self.small_font):
+                if x0 + 12 + d.textlength(text, font=font) <= self.width:
+                    break
+            d.text((x0 + 12, 18), text, font=font, fill=1)
+            self._bar(d, x0, int((self.width - x0 - 4) * (share or 0)))
+            return img, title_w
+
         # Status icon, elapsed / total, and remaining time when it fits.
-        ty = 18 if total else 24        # a game has no progress bar to leave room for
+        # A game has no progress bar to leave room for.
+        ty = 18 if total or any(extra or ()) else 24
         draw_icon(d, x0 + 1, ty + 1, status)
         tx = x0 + 12
         # Narrow layouts: drop the spaces, then use a smaller font.
@@ -378,13 +405,19 @@ class NowPlayingScreen(Screen):
             if x - left_end >= 6:
                 d.text((x, ty), remaining, font=self.time_font, fill=1)
 
-        if not total:
-            return img, title_w
-        # Progress bar.
-        by0, by1 = self.height - 8, self.height - 2
-        d.rectangle([x0, by0, self.width - 1, by1], outline=1)
-        if fill_w > 0:
-            d.rectangle([x0 + 2, by0 + 2, x0 + 1 + fill_w, by1 - 2], fill=1)
+        if total:
+            self._bar(d, x0, fill_w)
+        elif extra:
+            # The time in all on the left and the achievements on the right.
+            room, (spent, done) = self.width - x0 - 1, extra
+            if spent and done and d.textlength(f"{spent}  {done}", font=self.small_font) > room:
+                done = done.replace(" of ", "/")
+            if spent and done and d.textlength(f"{spent}  {done}", font=self.small_font) > room:
+                spent = None
+            if spent:
+                d.text((x0 + 1, self.height - 11), spent, font=self.small_font, fill=1)
+            if done:
+                d.text((self.width - 1, self.height - 11), done, font=self.small_font, fill=1, anchor="ra")
         return img, title_w
 
 

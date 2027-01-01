@@ -36,7 +36,7 @@ from .screens.transitions import TRANSITIONS
 FILE = "module.toml"
 PICTURES = ("franchise", "splash", "logo")
 INHERITED = ("series_card", "name_color", "name_edge", "transition", "shout", "splash_seconds", "panel_width")
-OWN = ("match", "titles", "decoy")
+OWN = ("match", "titles", "studios", "decoy")
 
 # rank is which of folders() it's from: 0 for the user's own.
 Found = collections.namedtuple("Found", "depth label path entry rank", defaults=(0,))
@@ -203,6 +203,7 @@ def _load(path, label, parent, depth, found, problems, choices):
         **config.EGG_DEFAULTS,
         "match": s["match"],
         "titles": ", ".join(names),
+        "studios": s["studios"],
         # With one picture, it's the splash: that's also what pausing shows.
         "intro": franchise if splash else "",
         "splash": splash or franchise,

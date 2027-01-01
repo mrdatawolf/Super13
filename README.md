@@ -117,6 +117,9 @@ show_paused = true
 [steam]
 enabled = true          # an opening when a Steam game starts
 show_game = true        # then show the game while nothing else is playing
+achievements = true     # announce achievements
+welcome_back = true     # say how long it's been, after two months or more
+downloads = true        # show large downloads, and when a new game is ready
 ```
 
 Particular films and shows can have their own artwork: see
@@ -238,15 +241,29 @@ computer: the game's wide background, then its logo. Games without a logo get
 their name in large letters.
 
 After that, the displays show the game and how long you've been playing. Music or
-a video that's playing comes back first, and the game is shown when it's paused. Both parts can be
-turned off in the settings page, or under `[steam]` in the config.
+a video that's playing comes back first, and the game is shown when it's paused. The
+game's screen also has your playing time in all and how many achievements you have.
+
+- **Achievements** interrupt every display for six seconds, with a gold sweep over a
+  Razer keyboard. They appear when Steam saves them on your computer, which may not
+  be right away; the service's log says how long each one took.
+- **Welcome back:** after two months or more without a game, its opening is followed
+  by how long it's been.
+- **Downloads** over 200 MB are shown while nothing else is playing, and a newly
+  installed game is announced when it's ready. How far a download is gets worked out from its
+  speed, which Steam notes once a minute, so it's an estimate.
+- **Studios:** a module can cover every game from a developer, publisher or
+  franchise: see `studios` in [MODULES.md](MODULES.md).
+
+Each part can be turned off in the settings page, or under `[steam]` in the config.
 
 - **Nothing is sent or changed:** it needs no Steam account details or internet,
   and only reads Steam's files. Converted pictures are kept in `~/.cache/super13/steam`.
 - **Not official:** Steam doesn't announce games, so Super13 looks for its launcher
-  every two seconds. A Steam update could break that.
+  every two seconds. The rest comes from files that Steam keeps for itself. A Steam update could break any of it.
 - Games from elsewhere that you've added to Steam aren't recognized yet.
-- A Redragon mouse only joins in for games with a module, to save its few changes a day.
+- A Redragon mouse only joins in for games with a module, and for achievements that at most
+  10% of players have, to save its few changes a day.
 
 ## PC stats
 
@@ -376,6 +393,7 @@ type = "redragon"
 | `super13/pictures.py`, `svg.py` | Loading artwork; checking SVGs and drawing them in a limited process |
 | `super13/sources/` | Data collected once and shared by all displays |
 | `super13/sources/steam.py`, `playing.py` | Finds the Steam game and converts its artwork; chooses between it and the media player |
+| `super13/sources/steamfiles.py`, `notices.py` | Reads Steam's own files: achievements, playing times, downloads; announcements for every display |
 | `super13/usb.py` | Connects Android phones over USB with `adb reverse` |
 | `super13/qr.py` | Draws the QR code for the phone's address |
 | `super13/control.py` | The control socket, `$XDG_RUNTIME_DIR/super13.sock` |

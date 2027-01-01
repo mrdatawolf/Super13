@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Patrick Moon
-"""What's playing: the media player's track, or the Steam game.
+"""What's playing: the media player's track, or the Steam game or download.
 
 A game that's just been started comes first, until its opening is over. After
 that a playing track does, and the game is shown when there isn't one.
@@ -26,17 +26,31 @@ def opening_length(entry, name):
     return openings.timeline(count, max(0.0, entry["splash_seconds"]), length)[-1] + openings.SLIDE_TIME
 
 
+def hours(minutes, seconds):
+    """The time a game has been played in all, in words."""
+    if minutes is None:
+        return None
+    total = int(minutes + seconds / 60)
+    n, unit = (total, "minute") if total < 60 else (total // 60, "hour")
+    return f"{n:,} {unit}{'' if n == 1 else 's'}"
+
+
 class PlayingSource:
     """Has the same methods as MediaSource. States have more keys:
 
     game    the app id, if it's a game
     pick    a random number, the same for every display until the track changes
+    makers  the names of the game's developers, publishers and franchises
+    hours   how long the game has been played in all, such as "212 hours", or None
+    progress (achievements unlocked, how many there are), or None
+    download (the share done, 0 to 1, or None, a few words about it), if it's that
     quiet   it isn't new, only back after something else was shown, so its
             opening shouldn't play again
     """
 
-    def __init__(self, media, steam, entries, show_game=True):
-        self.media, self.steam = media, steam
+    def __init__(self, media, steam, entries, show_game=True, notices=None, show_paused=True):
+        self.media, self.steam, self.notices = media, steam, notices
+        self._show_paused = show_paused
         self._entries = [{**e, **openings.prepare(e)} for e in entries]
         self._show_game = show_game
         self._lock = threading.Lock()
@@ -63,6 +77,12 @@ class PlayingSource:
                         self._show_game and not (track and track["status"] == "Playing")):
                     self._away = True
                     return state, now
+            if not track or (track["status"] != "Playing" and not (
+                    self._show_paused and track["status"] == "Paused")):
+                download = self.steam.download(now)
+                if download:
+                    self._away = True
+                    return self._download_state(download), now
             return self._track_state(track), at
 
     def _pick_for(self, key):
@@ -74,12 +94,22 @@ class PlayingSource:
         return {"player": "steam", "bus_name": "", "status": "Playing", "title": game["name"],
                 "file": "", "position": now - game["started"], "length": None,
                 "game": game["app"], "egg": game["egg"], "pick": self._pick_for(("game", game["app"])),
+                "makers": game["makers"], "progress": game["progress"],
+                "hours": hours(game["minutes"], now - game["started"]),
                 "quiet": not game["fresh"] or now - game["seen"] > START_BY}
+
+    def _download_state(self, download):
+        share, size = download["share"], f"{download['total'] / 1e9:.1f} GB"
+        return {"player": "steam", "bus_name": "", "status": "Playing", "title": download["name"],
+                "file": "", "position": None, "length": None, "pick": 0, "quiet": True,
+                "download": (share, size if share is None else f"{int(share * 100)}% of {size}")}
 
     def _until(self, game, state):
         if self._opening[0] is not game:
             length = opening_length(*openings.find(self._entries, state)) if game["fresh"] else 0.0
             self._opening = game, game["seen"] + length + MARGIN if length else 0.0
+            if game["fresh"] and game["away"] and self.notices:
+                self.notices.post("back", "Welcome back", game["away"], after=self._opening[1])
         return self._opening[1]
 
     def _track_state(self, track):

@@ -19,6 +19,7 @@ from PIL import Image, ImageOps
 
 from .. import config, openings, pictures
 from ..screens.base import lettering
+from . import steamfiles
 
 ROOTS = ("~/.local/share/Steam", "~/.steam/steam",
          "~/.var/app/com.valvesoftware.Steam/.local/share/Steam")
@@ -28,6 +29,13 @@ PROC = "/proc"
 POLL_TIME = 2.0         # seconds between looks at what's running
 FRESH = 15.0            # a game running for longer than this was there before we were
 NOT_GAMES = {"228980"}  # Steamworks Common Redistributables
+TOOLS = re.compile(r"Proton\b|Steam Linux Runtime|Steamworks Common")
+LATE = 120.0            # seconds after a game ends that achievements are still looked for
+SLACK = 60.0            # how far Steam's clock and ours may differ
+RARE = 10.0             # an achievement that at most this % of players have is rare
+MANY = 3                # more achievements than this at once are announced together
+LONG_AWAY = 60          # days without a game before it's "welcome back"
+SMALL = 200e6           # a download of fewer bytes isn't worth showing
 
 G13 = (160, 43)
 PANEL_WIDTH = config.EGG_DEFAULTS["panel_width"]
@@ -194,20 +202,46 @@ def opening_for(root, app, name):
 
 # --------------------------------------------------------------- the source
 
+def how_long(days):
+    """Days as "It's been 7 months", or None if it isn't long."""
+    if days < LONG_AWAY:
+        return None
+    months = round(days / 30.4)
+    if months < 12:
+        return f"It's been {months} months"
+    years = round(days / 365.25)
+    return "It's been a year" if years == 1 else f"It's been {years} years"
+
+
+def by_share(share):
+    return f"{share:.1f}% of players" if share < RARE else f"{share:.0f}% of players"
+
+
 class SteamSource:
     """Looks at most every POLL_TIME, however many displays ask."""
 
-    def __init__(self, enabled=True):
-        self._roots = [r for r in map(os.path.expanduser, ROOTS)
-                       if enabled and os.path.isdir(f"{r}/steamapps")]
+    def __init__(self, enabled=True, notices=None, achievements=True, downloads=True, welcome_back=True):
+        self._notices = notices
+        self._achievements, self._welcome_back = achievements, welcome_back
+        # Some are links to others.
+        self._roots = list(dict.fromkeys(r for r in (os.path.realpath(os.path.expanduser(r)) for r in ROOTS)
+                                         if enabled and os.path.isdir(f"{r}/steamapps")))
         self._lock = threading.Lock()
         self._polled_at = float("-inf")
         self._pid = self._app = self._game = None
+        self._times = {}            # root: (stamp, account, playing_times)
+        self._watched = None        # whose achievements are: see _watch
+        self._downloads = [(r, steamfiles.Downloads(r)) for r in self._roots] if downloads else []
+        self._download = None
+        self._names = {}            # app: name, of what's been downloaded
 
     def get(self, now):
         """The game being played, or None: its `app`, `name` and `egg` (see
-        opening_for), when it `started` and was `seen`, and whether it's
-        `fresh`: only just started when it was seen."""
+        opening_for), when it `started` and was `seen`, whether it's `fresh`:
+        only just started when it was seen, its `makers`, the `minutes` it had
+        been played before, how long the player has been `away` in words, and
+        `progress`: (achievements unlocked, how many there are). The last three
+        can be None."""
         if not self._roots:
             return None
         with self._lock:
@@ -216,12 +250,113 @@ class SteamSource:
                 self._look(now)
             return self._game
 
+    def download(self, now):
+        """The download that's running, or None: its `name`, how many bytes
+        there are in `total`, and the `share` done, 0 to 1, or None."""
+        self.get(now)
+        return self._download
+
     def _look(self, now):
+        self._look_for_game(now)
+        self._look_for_achievements(now)
+        self._look_for_downloads()
+
+    def _name_of(self, root, app):
+        if not self._names.get(app):        # it may not have one until later
+            self._names[app] = game_name(root, app)
+        return self._names[app]
+
+    def _look_for_downloads(self):
+        self._download = None
+        for root, downloads in self._downloads:
+            for app in downloads.read():
+                name = self._name_of(root, app)
+                if name and not TOOLS.match(name) and self._notices:
+                    self._notices.post("ready", "Ready to play", name)
+                    _log(f"{name} has been installed")
+            found = downloads.current()
+            if found and found[2] >= SMALL:
+                app, done, total = found
+                name = self._name_of(root, app)
+                if name and not TOOLS.match(name):
+                    self._download = {"name": name, "total": total,
+                                      "share": None if done is None else done / total}
+
+    def _times_for(self, root):
+        """(account, its playing times), read again only if they've changed."""
+        stamp, account, times = self._times.get(root, (None, None, {}))
+        account = steamfiles.user(root)
+        now = account and (account, steamfiles._stamp(steamfiles.times_path(root, account)))
+        if account and now != stamp:
+            times = steamfiles.playing_times(root, account)
+            self._times[root] = now, account, times
+        return account, times if account else {}
+
+    def _about(self, root, app, age):
+        """What Steam knows about the player and this game."""
+        # From before the game started, if possible: Steam changes it then.
+        _, account, times = self._times.get(root) or (None, *self._times_for(root))
+        if not account:
+            return {"makers": [], "minutes": None, "away": None}, None
+        minutes, last = times.get(app, (None, 0))
+        days = (time.time() - age - last) / 86400 if last else 0
+        return {"makers": steamfiles.makers(root, account, app), "minutes": minutes,
+                "away": how_long(days) if self._welcome_back else None}, account
+
+    def _watch(self, root, account, app, age):
+        """Start looking out for achievements. Those there already aren't news."""
+        self._watched = None
+        if account:
+            self._watched = {"root": root, "account": account, "app": app, "game": self._game,
+                             "since": time.time() - age - SLACK, "stamp": None, "seen": None, "ended": None}
+
+    def _look_for_achievements(self, now):
+        w = self._watched
+        if not w:
+            return
+        if self._game is not w["game"] and w["ended"] is None:
+            w["ended"] = now
+        if w["ended"] is not None and now - w["ended"] > LATE:
+            self._watched = None
+            return
+        where = w["root"], w["account"], w["app"]
+        stamp = steamfiles.achievements_stamp(*where)
+        if stamp == w["stamp"]:
+            return
+        w["stamp"] = stamp
+        found = steamfiles.achievements(*where)
+        if not found:
+            return              # it has none, or the file is being written
+        have = {i for i, (_, at, _) in found.items() if at}
+        w["game"]["progress"] = len(have), len(found)
+        if w["seen"] is None:
+            w["seen"] = have
+            return
+        # Steam may also be catching up with another computer.
+        new = sorted((i for i in have - w["seen"] if found[i][1] >= w["since"]), key=lambda i: found[i][1])
+        w["seen"] |= have
+        for i in new:
+            _log(f"achievement {found[i][0]!r} seen {max(0, time.time() - found[i][1]):.0f} s after it was unlocked")
+        if not new or not self._achievements or not self._notices:
+            return
+        count = f"{len(have)} of {len(found)}"
+        if len(new) > MANY:
+            self._notices.post("achievement", "Achievements unlocked", f"{len(new)} achievements", [count])
+            return
+        for n, i in enumerate(new, len(have) - len(new) + 1):
+            name, _, share = found[i]
+            self._notices.post("achievement", "Achievement unlocked", name,
+                               [f"{n} of {len(found)}", *([by_share(share)] if share else [])],
+                               rare=share is not None and share <= RARE)
+
+    def _look_for_game(self, now):
         if self._pid and _app_of(self._pid) == self._app:
             return
         found = running()
         if not found:
             self._pid = self._app = self._game = None
+            for root in self._roots:
+                self._times_for(root)       # as they are before the next game
             return
         self._pid, app, age = found
         if app == self._app:
@@ -230,8 +365,11 @@ class SteamSource:
         for root in self._roots:
             name = game_name(root, app)
             if name:
+                about, account = self._about(root, app, age)
                 self._game = {"app": app, "name": name, "egg": opening_for(root, app, name),
-                              "started": now - age, "seen": now, "fresh": age < FRESH}
+                              "started": now - age, "seen": now, "fresh": age < FRESH,
+                              "progress": None, **about}
+                self._watch(root, account, app, age)
                 _log(f"playing {name}")
                 return
         _log(f"app {app} is running, but its name isn't known; ignored")

@@ -118,6 +118,7 @@ def prepare(entry):
         "pattern": match_pattern(entry["match"]),
         "titles": sorted(((normalize(t), t.strip()) for t in entry["titles"].split(",")
                           if normalize(t).strip()), key=lambda t: -len(t[0])),
+        "studios": {normalize(s) for s in entry.get("studios", "").split(",") if normalize(s).strip()},
         "series_card": entry["series_card"],
         "decoys": entry.get("decoys", ()),
     }
@@ -126,11 +127,13 @@ def prepare(entry):
 def find(prepared, state):
     """(the first entry that fits the track, the show's name to letter or
     None), or (None, None). Entries are in the order to try them, so the more
-    particular ones come first. A game that none of them fits has its own."""
+    particular ones come first. A game that's in none of them by name can be
+    there by who made it, or else has its own."""
     text = normalize(f"{state['title']} {state['file']}")
-    for e in prepared:
+    makers = {normalize(m) for m in state.get("makers", ())}
+    for e, by_maker in [(e, False) for e in prepared] + [(e, True) for e in prepared if makers]:
         listed = next((name for key, name in e["titles"] if key in text), None)
-        if listed or e["match"] in text:
+        if e["studios"] & makers if by_maker else listed or e["match"] in text:
             name = (listed or series_name(state["title"], e["pattern"])) if e["series_card"] else None
             if e.get("decoys"):     # its first picture is someone else's
                 e = {**e, "intro": e["decoys"][state.get("pick", 0) % len(e["decoys"])]}

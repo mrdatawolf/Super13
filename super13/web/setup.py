@@ -17,7 +17,7 @@ DATE_FORMATS = ["%a %b %d %Y", "%a %d %b %Y", "%A %d %B", "%A, %B %d", "%Y-%m-%d
 PLAIN = {"usb": ("enabled", "open_page"),
          "stats": ("fahrenheit",),
          "clock": ("twelve_hour", "seconds", "date", "date_format"),
-         "steam": ("enabled", "show_game"),
+         "steam": ("enabled", "show_game", "achievements", "welcome_back", "downloads"),
          "nowplaying": ("player", "show_clock", "show_paused")}
 MAX_TEXT = 80
 

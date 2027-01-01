@@ -336,11 +336,23 @@ EFFECTS = {f.__name__: f for f in (scroll, rain, lightning, blossoms, kunai, web
                                   inscription, katana, trunk, montage, breath, gust, overwrite, slime)}
 
 
+def trophy(x, y, s, t, color):
+    """For announcements: one bright sweep, which leaves a glow with sparkles."""
+    color = color or GOLD
+    front = -0.2 + 1.4 * t
+    passed = _part(front - x, 0, 0.15)
+    return _mix((color, passed * (0.35 + 0.65 * _twinkle(x, y, s, 0.7))), (color, _near(x, front, 0.12)),
+                (WHITE, 0.6 * _near(x, front, 0.05)))
+
+
+NOTICES = {"trophy": trophy}
+
+
 def frame(rows, columns, transition, s, start, length, end, color=None):
     """Every key's light as bytes, one row after another. The transition runs
     from start for length seconds, and the opening ends at end, all in seconds
     since it began."""
-    effect = EFFECTS.get(transition, plain) if length else plain
+    effect = (EFFECTS.get(transition) or NOTICES.get(transition, plain)) if length else plain
     t = (s - start) / length if length else 0.0
     strength = min(_part(s, 0, FADE), 1 - _part(s, end - SLIDE_TIME, end))
     return bytes(max(0, min(255, round(255 * strength * v)))

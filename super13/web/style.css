@@ -97,6 +97,29 @@ button svg { width: 50%; display: block; margin: auto; fill: currentColor; }
   -webkit-text-stroke: .14em #1a0402; paint-order: stroke fill; text-shadow: 0 0 .35em #ff4a08; }
 #effects { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; }
 
+#facts { margin-top: 1vh; color: var(--dim); font-size: min(3vw, 5.8vh); }
+
+#notice { position: fixed; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center;
+  gap: 5vw; padding: 5vmin; background: #000; --tint: #ffb020; }
+#notice.ready { --tint: #4be08a; }
+#notice.back { --tint: #6cb8ff; }
+#notice svg { flex: none; width: min(24vw, 46vh); fill: var(--tint); fill-rule: evenodd; }
+#notice > div { min-width: 0; text-align: center; }
+#notice h2 { color: var(--tint); font-size: min(4.4vw, 8vh); }
+#notice strong { display: block; margin: 2vh 0; font-size: min(8vw, 17vh); line-height: 1.05; font-weight: 900;
+  overflow-wrap: anywhere; animation: slam .3s cubic-bezier(.5, 0, 1, .6); }
+#notice p { color: var(--dim); font-size: min(3.6vw, 7vh); }
+@keyframes slam { from { transform: scale(1.8); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #notice strong { animation: none; } }
+@media (orientation: portrait) {
+  #facts { font-size: 4.4vw; }
+  #notice { flex-direction: column; }
+  #notice svg { width: 34vw; }
+  #notice h2 { font-size: 6vw; }
+  #notice strong { font-size: 12vw; }
+  #notice p { font-size: 5vw; }
+}
+
 #code { position: fixed; inset: 0; z-index: 4; display: flex; align-items: center;
   justify-content: center; gap: 5vw; padding: 4vmin; background: #000; }
 #code img { flex: none; width: min(86vh, 45vw); aspect-ratio: 1; border-radius: 8px; }

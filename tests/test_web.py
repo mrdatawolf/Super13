@@ -66,7 +66,7 @@ class WebBase(unittest.TestCase):
         settings["nowplaying"]["eggs"] = [{**config.EGG_DEFAULTS, **e} for e in eggs]
         settings["clock"].update(clock)
         self.media = FakeMedia()
-        w = web.WebWorker("p", settings, mock.Mock(media=self.media))
+        w = web.WebWorker("p", settings, mock.Mock(media=self.media, notices=None))
         w.start()
         self.addCleanup(w.join, 5)
         self.addCleanup(w.stop)
@@ -256,7 +256,7 @@ class WebTest(WebBase):
         settings["displays"] = {"p": {**config.DISPLAY_DEFAULTS, "type": "web"}}
         settings["nowplaying"]["eggs"] = [{**config.EGG_DEFAULTS, "match": "show", "splash": svg}]
         media = FakeMedia()
-        sources = mock.Mock(media=media)
+        sources = mock.Mock(media=media, notices=None)
         w = web.WebWorker("p", settings, None)
         w._load(settings, sources)
 

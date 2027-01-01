@@ -142,6 +142,7 @@ Everything that can go in `module.toml`:
 | --- | --- | --- |
 | `match` | the name to look for (required) | |
 | `titles` | more names, separated by commas, for shows or films that don't mention the franchise | none |
+| `studios` | for Steam games: developers, publishers or franchises, separated by commas. All of their games match, unless a module has the game's own name | none |
 | `series_card` | `true` writes the show's or film's name in large letters after the first picture | `false`, but always on for a show with no `splash` |
 | `decoy` | `true` starts with a random other module's first picture, as if the wrong film were on. It takes the place of `franchise`, and needs a `splash` to follow it. Modules that are turned off aren't used | `false` |
 | `name_color` | the color of that name on color displays, such as `"#ffd60a"` | white |
@@ -150,6 +151,15 @@ Everything that can go in `module.toml`:
 | `shout` | a few words over the first picture, up to 24 letters. With the kunai they appear as it hits; otherwise they're under the picture from the start, or take its place halfway on a small display. Only shown when there are two pictures | none |
 | `splash_seconds` | how long each picture gets, from 0 to 60 | 6 |
 | `panel_width` | width of the space on the left, in pixels | 53 |
+
+With `studios` and `series_card = true`, one module can cover everything a studio
+has made. Use the names on the game's page in Steam:
+
+```toml
+match = "shiro games"
+studios = "Shiro Games"
+series_card = true
+```
 
 Shows inherit the last seven from their franchise. `series_card` isn't
 inherited by a show that has its own `splash`.

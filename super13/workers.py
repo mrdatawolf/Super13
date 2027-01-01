@@ -8,8 +8,9 @@ import time
 from PIL import Image
 
 from .displays import DISPLAYS
-from .screens import COLOR_SCREENS, IDLE, LOW_RES, SCREENS, pick
+from .screens import COLOR_SCREENS, IDLE, LOW_RES, SCREENS, notice as notices, pick
 from .screens.phonecode import PhoneCodeScreen
+from .sources.notices import SECONDS, current
 
 MIN_FRAME = 0.04        # never redraw faster than this (25 fps)
 DEVICE_RETRY = 2.0      # seconds between attempts to open a display
@@ -180,13 +181,19 @@ class PictureWorker(Worker):
         screen = self._pick(now)
         self._showing(screen.name)
         img = screen.render(now)
-        self._tend(screen.opening(now))
+        opening, delay = screen.opening(now), screen.next_update(now)
+        self._tend(opening)
+        notice = None if opening or self._phone_code else current(self._sources, now)
+        if notice:
+            age = now - notice.started
+            img = notices.draw(notice, age, (screen.width, screen.height), img.mode != "1")
+            delay = notices.next_change(age, SECONDS)
         raw = (img.mode, img.tobytes())
         if raw != self._last:
             low_res = self.display.color and img.mode == "1"
             self.display.show(enlarge(img, self.display.size) if low_res else img)
             self._last = raw
-        return max(screen.next_update(now), MIN_FRAME)
+        return max(delay, MIN_FRAME)
 
     def _tend(self, opening):
         try:
@@ -198,6 +205,7 @@ class PictureWorker(Worker):
 
     def _load(self, settings, sources):
         self._clear_on_exit = settings["clear_on_exit"]
+        self._sources = sources
         self.display.options = settings["displays"][self.label]
         color = self.display.color and not settings["eight_bit"]
         size = LOW_RES if self.display.color and not color else self.display.size

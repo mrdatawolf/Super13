@@ -17,9 +17,10 @@ import time
 from datetime import datetime
 
 from .. import __version__, openings, pictures, qr
-from ..screens import LOW_RES, SCREENS, idle_screen, pick
+from ..screens import LOW_RES, SCREENS, idle_screen, notice as notices, pick
 from ..screens.transitions import SHOUT_AT, TRANSITIONS
 from ..sources.media import POLL_TIME
+from ..sources.notices import SECONDS, current
 from ..sources.stats import degrees
 from ..workers import MIN_FRAME, WORKERS, Worker, log
 
@@ -99,13 +100,19 @@ class WebWorker(Worker):
         screen = pick(self._screens, self.mode, self.options, now)
         img = screen.render(now)
         playing = screen.state if screen.name == "nowplaying" else None
+        opening, delay = screen.opening(now), screen.next_update(now)
+        notice = None if opening else current(self._sources, now)
+        if notice:
+            age = now - notice.started
+            img = notices.draw(notice, age, img.size)
+            delay = notices.next_change(age, SECONDS)
         return {
             "version": PAGE_VERSION, "screen": screen.name, "code": self._code(),
             "lcd": {"width": img.width, "height": img.height,     # a bit for each pixel; rows start on a new byte
                     "bits": base64.b64encode(img.tobytes()).decode()},
-            "media": {"status": playing["status"]} if playing and not playing.get("game") else None,
-            "opening": None, "busy": screen.opening(now), "_position": None,
-        }, max(screen.next_update(now), MIN_FRAME)
+            "media": {"status": playing["status"]} if playing and playing["player"] != "steam" else None,
+            "opening": None, "notice": None, "busy": opening, "_position": None,
+        }, max(delay, MIN_FRAME)
 
     def _look(self, now):
         """Everything the page needs to know. Keys starting with _ are for
@@ -122,9 +129,14 @@ class WebWorker(Worker):
             "clock": {"twelve_hour": c["twelve_hour"], "seconds": c["seconds"],
                       "date": datetime.now().strftime(c["date_format"]) if c["date"] else ""},
             "note": self._sources.media.error or "",
-            "media": None, "opening": None, "code": self._code(),
+            "media": None, "opening": None, "notice": None, "code": self._code(),
             "stats": self._stats(now) if screen == "stats" else None,
         }
+        notice = current(self._sources, now)
+        if notice:
+            state["notice"] = {"id": notice.id, "kind": notice.kind, "head": notice.head, "text": notice.text,
+                               "note": " · ".join(notice.notes), "length": SECONDS}
+            state["_noticed"] = notice.started
         if not media:
             self._playing_id = self._opening = None
             return state
@@ -164,6 +176,14 @@ class WebWorker(Worker):
             pattern = openings.match_pattern(name) if name else entry["pattern"]
         state["media"] = {"title": openings.shown_title(media, pattern), "status": media["status"], "length": media["length"],
                           "panel": panel, "game": bool(media.get("game"))}
+        if media.get("game"):
+            progress = media["progress"]
+            state["media"]["facts"] = " · ".join(f for f in (
+                media["hours"] and f"{media['hours']} in all",
+                progress and "%d of %d achievements" % progress) if f)
+        if media.get("download"):
+            state["media"]["share"], words = media["download"]
+            state["media"]["download"] = f"Downloading {words}"
         state["_position"], state["_at"] = media["position"], polled_at
         return state
 
@@ -226,6 +246,8 @@ class WebWorker(Worker):
             out["media"] = {**out["media"], "position": position}
         if out["opening"]:
             out["opening"] = {**out["opening"], "age": now - state["_started"]}
+        if out["notice"]:
+            out["notice"] = {**out["notice"], "age": now - state["_noticed"]}
         return out
 
     def _picture(self, path):

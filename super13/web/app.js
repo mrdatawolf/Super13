@@ -290,8 +290,16 @@ function drawPlaying() {
   setText($("title"), m ? m.title : state.note || "Nothing playing");
   show($("bar"), !!m && !m.game);
   show($("times"), !!m);
-  show($("controls"), !!m && !m.game);
+  show($("controls"), !!m && !m.game && !m.download);
+  show($("facts"), !!m && !!m.facts);
   if (!m) return;
+  setText($("facts"), m.facts || "");
+  if (m.download) {
+    setText($("elapsed"), m.download);
+    setText($("left"), "");
+    $("fill").style.width = `${(m.share || 0) * 100}%`;
+    return;
+  }
   let position = m.position;
   if (position !== null && m.status === "Playing") position += seconds() - heard;
   if (m.length) position = position === null ? null : Math.min(position, m.length);
@@ -299,6 +307,28 @@ function drawPlaying() {
   setText($("left"), m.length && position !== null ? `-${duration(m.length - position)}` : "");
   $("fill").style.width = m.length && position !== null ? `${position / m.length * 100}%` : "0";
   $("playicon").setAttribute("d", m.status === "Playing" ? PAUSE : PLAY);
+}
+
+const NOTICE_ICONS = {
+  achievement: "M24 4H76V14H96C96 36 88 48 71 51 67 58 62 62 56 64V80H74V96H26V80H44V64C38 62 33 58 29 51 12 48 4 36 4 14H24ZM24 23H13C14 33 18 39 25 41ZM76 23V41C82 39 86 33 87 23Z",
+  ready: "M18 4L94 50 18 96Z",
+  back: "M50 3A47 47 0 1 1 50 97 47 47 0 1 1 50 3ZM50 14A36 36 0 1 0 50 86 36 36 0 1 0 50 14ZM45 24H55V48L74 59 69 67 45 54Z",
+};
+let noticeShown = 0;
+
+// An announcement, over everything but an opening.
+function drawNotice(hidden) {
+  const n = state.notice, el = $("notice");
+  const on = !!n && !hidden && n.age + seconds() - heard < n.length;
+  if (on && noticeShown !== n.id) {
+    noticeShown = n.id;
+    el.className = n.kind;
+    $("noticeicon").setAttribute("d", NOTICE_ICONS[n.kind] || "");
+    setText(el.querySelector("h2"), n.head);
+    setText(el.querySelector("strong"), n.text);
+    setText(el.querySelector("p"), n.note);
+  }
+  show(el, on);
 }
 
 function frame() {
@@ -314,6 +344,7 @@ function frame() {
       if (!busy) setOpening(null);
     }
     show($("opening"), busy);
+    drawNotice(busy);
     const target = $("panel").firstChild;
     if (!busy && target) target.style.opacity = "";
   }
@@ -335,7 +366,7 @@ function take(message) {
   show($("lcd"), low);
   if (low) {
     if (!$("lcd").contains($("controls"))) $("lcd").append($("controls"));
-    for (const id of ["clock", "stats", "playing", "opening"]) show($(id), false);
+    for (const id of ["clock", "stats", "playing", "opening", "notice"]) show($(id), false);
     drawPixels();
   } else {
     if ($("lcd").contains($("controls"))) $("times").after($("controls"));
