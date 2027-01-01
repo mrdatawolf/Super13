@@ -15,9 +15,10 @@ import math
 import random
 
 from .openings import SLIDE_TIME
-from .screens.transitions import (COOLED, CROSSING, CUT_TIME, CUTS, FALLS, FLARE, KATANA_TIME, KICKS, MONTAGE_TIME, OPENS, PULL, SHOT_FROM,
-                                  SHOT_TIME, SHOTS, SLAM_TIME, SLAMS, SPUN, STAMPS, STORM_TIME, STRIKES, STUCK, TEAR, THROW, TRUNK_TIME, WRITTEN,
-                                  montage_stamp, trunk_lid, web_alone, written)
+from .screens.transitions import (BREATHED, BREATH_TIME, BURNS, CHARGED, COOLED, CROSSING, CUTS, CUT_TIME, FALLS, FLARE, FLOATS,
+                                  GUST, GUST_TIME, KATANA_TIME, KICKS, MONTAGE_TIME, OPENS, PULL, SHOTS, SHOT_FROM, SHOT_TIME,
+                                  SLAMS, SLAM_TIME, SPUN, STAMPS, STOMPS, STORM_TIME, STRIKES, STUCK, SWEEPS, TEAR, THROW,
+                                  TRUNK_TIME, WRITTEN, _between, gust_wind, montage_stamp, trunk_lid, web_alone, written)
 
 FADE = 0.4              # seconds to fade in
 WHITE = (1.0, 1.0, 1.0)
@@ -263,8 +264,43 @@ def montage(x, y, s, t, color):
     return _mix((light, 1 - _part(now, STAMPS[0], STAMPS[1])))
 
 
+def breath(x, y, s, t, color):
+    """Red thumps, then blue creeps across and is breathed out, up over all the
+    keys."""
+    now, blue = t * BREATH_TIME, (0.08, 0.55, 1.0)
+    embers = _mix((color or (1.0, 0.2, 0.03), 0.4 + 0.2 * math.sin(s * 2 + x * 4)))
+    if now <= 0:
+        return embers
+    thump = sum(math.exp(-(now - at) * 4) for at in STOMPS if now >= at)
+    if now < BREATHED[0]:
+        crept = _part(now, *CHARGED) * 1.15
+        lit = _part(crept - x, 0, 0.15) * (0.75 + 0.2 * math.sin(s * 8 + x * 9)) if now > CHARGED[0] else 0
+        return _mix(((1.0, 0.03, 0.02), (0.12 + 0.8 * min(1, thump)) * (1 - lit)), (blue, lit))
+    at = 1.1 - 1.3 * _part(now, *SWEEPS)
+    left = 1 - _part(now, *BURNS)
+    return _mix((blue, 0.7 * left * (0.8 + 0.2 * math.sin(s * 9 + x * 6))), (WHITE, _near(y, at, 0.25) * left),
+                (embers, _part(now, *BURNS)))
+
+
+def gust(x, y, s, t, color):
+    """Grass in a breeze, with the red of an umbrella over it. Then the wind
+    pushes a line of that red across the keys, and leaves blue sky."""
+    now, red = t * GUST_TIME, (1.0, 0.03, 0.02)
+    sky = ((0.1, 0.5, 1.0), 0.45 + 0.15 * math.sin(s * 1.5 - x * 4))
+    if now <= 0:
+        return _mix(sky)
+    wind, front = gust_wind(now), -0.15 + 1.3 * _part(now, *GUST)
+    line = min(1, 1.6 * _near(x, front, 0.085)) * (1 - _part(now, GUST[1] - 0.1, GUST[1] + 0.2)) if now > GUST[0] else 0
+    if x < front:
+        return _mix((sky[0], sky[1] * (1 - line)), (red, line))
+    across = _between(FLOATS, now)[0]
+    spot = 0.9 * _near(x, across, 0.16) * (1 - 0.7 * y) * (1 - _part(now, GUST[0], GUST[0] + 0.3))
+    grass = (0.3 + 0.5 * (0.5 + 0.5 * math.sin(x * 7 - s * (2 + 5 * wind) + y)) * (0.5 + 0.5 * y)) * (1 - max(line, spot))
+    return _mix(((0.12, 0.9, 0.15), grass), (red, max(line, spot)), (WHITE, 0.3 * wind * _twinkle(x, y, s) * (1 - line)))
+
+
 EFFECTS = {f.__name__: f for f in (scroll, rain, lightning, blossoms, kunai, web, webbing, sand, speed, beam, pullback,
-                                  inscription, katana, trunk, montage)}
+                                  inscription, katana, trunk, montage, breath, gust)}
 
 
 def frame(rows, columns, transition, s, start, length, end, color=None):

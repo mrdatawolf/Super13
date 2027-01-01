@@ -234,7 +234,7 @@ class SequenceTest(unittest.TestCase):
         old, new = Image.new("1", SIZE), Image.new("1", SIZE)
         old.paste(1, (20, 10, 60, 30))
         new.paste(1, (90, 5, 150, 40))
-        for name in ("lightning", "blossoms", "kunai", "web", "webbing", "sand", "speed", "beam", "pullback", "inscription", "katana", "trunk", "montage"):
+        for name in ("lightning", "blossoms", "kunai", "web", "webbing", "sand", "speed", "beam", "pullback", "inscription", "katana", "trunk", "montage", "breath", "gust"):
             def at(t):
                 img = Image.new("1", SIZE)
                 transitions.TRANSITIONS[name][0](img, old, new, t)

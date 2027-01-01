@@ -140,6 +140,28 @@ SHOTS, SHOT_TIME = (0.0, 0.85, 1.7, 2.55), 0.16     # when each slams in, and ho
 SHOT_FROM = ((1, 0), (0, 1), (0, -1), (-1, 0))      # the side each comes from
 STAMPS = (3.35, 3.53, 3.85, 4.1)        # the stamp drops, has landed, lifts, and is gone
 
+BREATH_TIME = 6.4       # seconds for a giant lizard to arrive, and breathe out
+# All of these are in seconds from the start. web/breath.js has the same ones.
+STOMPS, STAMP_TIME = (0.1, 0.8, 1.5), 0.14      # the footsteps, each with a letter
+RISEN = (2.0, 2.6)                      # when it comes up
+CHARGED, GAPES = (2.7, 3.6), (3.45, 3.75)       # its spines light up from the tail on, and its mouth opens
+SWEEPS, BREATHED = (3.95, 5.3), (3.8, 5.45)     # when the beam moves, and when there is one
+BURNS, SINKS = (5.3, 5.95), (5.5, 6.1)  # what's left burns, and it goes back down
+AIMS = (32, -55)                        # where the beam starts and ends, in degrees below level
+# A name in brush strokes: the (x, y, half the thickness) along each, for letters about 90 wide.
+BRUSHED = ((((10, 24, 8), (78, 17, 9)), ((78, 17, 9), (70, 80, 6)), ((12, 86, 9), (78, 79, 6)), ((84, -6, 3), (92, 8, 6)), ((98, -11, 3), (106, 2, 6))),
+           (((18, 8, 8), (42, 21, 4)), ((9, 37, 8), (33, 50, 4)), ((14, 89, 9), (54, 74, 8), (90, 28, 2)), ((66, 1, 3), (75, 14, 6)), ((81, -5, 3), (90, 8, 6))),
+           (((22, 9, 8), (76, 5, 6)), ((8, 38, 8), (86, 33, 9)), ((86, 33, 9), (68, 68, 8), (26, 96, 2))))
+
+GUST_TIME = 5.4         # seconds for the wind to take it
+# All of these are in seconds from the start. web/gust.js has the same ones.
+GRASS = (0.0, 0.7, 4.6, 5.2)            # it grows, is up, sinks, and is gone
+GUST = (3.0, 4.4)                       # when the wind takes old, from left to right
+FLIPS = (2.5, 2.7)                      # when the umbrella turns inside out
+# When, and where the hand on the umbrella is, as parts of the width and height, and its tilt in degrees.
+FLOATS = ((0.3, -0.2, 0.3, 14), (1.4, 0.3, 0.56, -8), (2.4, 0.47, 0.44, 6), (2.5, 0.47, 0.44, 6), (2.75, 0.46, 0.5, -16),
+          (3.0, 0.48, 0.48, 10), (3.7, 1.3, 0.0, 60), (5.4, 1.3, 0.0, 60))
+
 CAR = ((1, ((232, 200), (240, 140), (345, 122), (430, 62), (530, 36), (640, 30), (760, 46), (860, 88), (940, 138),
             (1080, 160), (1160, 194), (1200, 256), (1212, 304), (1250, 364), (1235, 380), (1040, 404), (812, 412),
             (655, 388), (345, 350), (234, 322))),
@@ -1306,6 +1328,338 @@ def montage(img, old, new, t):
         img.paste(view.resize((w, h), Image.BOX).point(lambda v: 255 if v > 128 else 0).convert("1"), (x, y))
 
 
+# ------------------------------------------------------------------ breath
+
+def breath_row(w, h):
+    """(size, the middle of each letter), beside or above a picture."""
+    if w > h * 2.6:             # in a row on the right
+        return h * 0.66, [(w - h * (0.47 + 0.79 * (2 - n)), h / 2) for n in range(3)]
+    if w > h:                   # down the right side
+        return h * 0.25, [(w / 2 + h * 0.42, h * (0.5 + 0.28 * (n - 1))) for n in range(3)]
+    return w * 0.25, [(w * (0.5 + 0.3 * (n - 1)), h * 0.27) for n in range(3)]
+
+
+def breath_letters(size, seconds):
+    """[(strokes, x, y, scale)] of the letters that have landed."""
+    large, places = breath_row(*size)
+    scale = large / 90
+    letters = []
+    for strokes, at, (x, y) in zip(BRUSHED, STOMPS, places):
+        if seconds >= at:
+            now = scale * (1 + 0.8 * (1 - _part(seconds, (at, at + STAMP_TIME))) ** 2)
+            letters.append((strokes, x - 52 * now, y - 43 * now, now))
+    return letters
+
+
+def breath_shake(seconds):
+    """How far down the view is, as a part of its height."""
+    age = min((seconds - at for at in STOMPS if seconds >= at), default=9)
+    return 0.07 * math.exp(-age * 8) * math.cos(age * 26) if age < 0.5 else 0
+
+
+def breath_scale(width, height):
+    return min(height / 105, width / 170)
+
+
+def breath_place(width, height):
+    """Where the lizard's 0, 0 is, once it's up."""
+    scale = breath_scale(width, height)
+    return 36 * scale + 0.06 * width, height - 104 * scale
+
+
+PIVOT = (50, 43)        # what its head turns around, and where the beam is from
+
+
+def breath_aim(seconds):
+    return AIMS[0] + (AIMS[1] - AIMS[0]) * _smooth(_part(seconds, SWEEPS))
+
+
+def breath_burnt(seconds):
+    """The angles that new is seen between, from the pivot, in degrees."""
+    more = _smooth(_part(seconds, BURNS))
+    top = breath_aim(seconds)
+    return top + (-180 - top) * more, AIMS[0] + (180 - AIMS[0]) * more
+
+
+def breath_wedge(width, height, low, high):
+    """The part of the view between two angles, as corners."""
+    scale, (x0, y0) = breath_scale(width, height), breath_place(width, height)
+    x, y, far = x0 + PIVOT[0] * scale, y0 + PIVOT[1] * scale, 2 * (width + height)
+    steps = max(1, math.ceil((high - low) / 30))
+    turns = [math.radians(low + (high - low) * n / steps) for n in range(steps + 1)]
+    return [(x, y)] + [(x + far * math.cos(a), y + far * math.sin(a)) for a in turns]
+
+
+def lizard(seconds):
+    """Its shapes, like swordsman()'s or a tuple of corners, from back to front."""
+    gape = _smooth(_part(seconds, GAPES)) * (1 - _smooth(_part(seconds, (BREATHED[1], BREATHED[1] + 0.3))))
+    turn = math.radians(breath_aim(seconds) * _smooth(_part(seconds, GAPES)) * (1 - _smooth(_part(seconds, BURNS))))
+    cos, sin = math.cos(turn), math.sin(turn)
+
+    def at(x, y, *more):
+        x, y = x - PIVOT[0], y - PIVOT[1]
+        return (PIVOT[0] + x * cos - y * sin, PIVOT[1] + x * sin + y * cos, *more)
+    shapes = []
+    spines = ((-31, 106, 17, 200), (-23, 88, 22, 204), (-11, 69, 25, 208), (3, 53, 22, 212), (16, 39, 17, 216), (27, 29, 12, 222), (37, 22, 8, 230))
+    for n, (x, y, long, way) in enumerate(spines):
+        nx, ny = math.cos(math.radians(way)), math.sin(math.radians(way))
+        lit = seconds >= CHARGED[0] + (CHARGED[1] - CHARGED[0]) * n / (len(spines) - 1) and seconds < SINKS[0]
+        shapes.append(("lit" if lit else "spine", tuple(
+            (x + long * (a * nx - b * ny), y + long * (a * ny + b * nx))
+            for a, b in ((-0.4, 0.65), (0.35, 0.5), (0.45, 0.28), (1, 0.12), (0.62, -0.1), (0.66, -0.34), (0.2, -0.5), (-0.4, -0.6)))))
+    shapes += [("hide", [(8, 132, 46), (18, 88, 35), (34, 56, 23), (48, 38, 15)]),
+               ("hide", [at(50, 32, 14), at(66, 32, 9.5), at(79, 35, 5.5)]), ("hide", [at(54, 24, 6), at(65, 25, 4)]),
+               ("hide", [at(50, 46, 11), at(64, 49 + 6 * gape, 5), at(75 - 3 * gape, 50 + 10 * gape, 3)]),
+               ("hide", [(44, 84, 10), (66, 92, 7), (76, 84, 4.5)]), ("hide", [(76, 84, 3), (84, 80, 1.5)]), ("hide", [(76, 86, 3), (85, 87, 1.5)])]
+    if gape > 0.1:
+        shapes.append(("lit", (at(58, 42), at(80, 41), at(74 - 3 * gape, 46 + 9 * gape), at(62, 45 + 5 * gape))))
+    shapes.append(("lit", (*at(65, 29), 2.4, 2)))
+    return shapes
+
+
+def breath_sunk(seconds):
+    """How far below its place it is, in its own units."""
+    return 125 * (1 - _smooth(_part(seconds, RISEN)) + _smooth(_part(seconds, SINKS)))
+
+
+def breath_beam(width, height, seconds):
+    """(from, to, half the thickness) of the beam, or None."""
+    if not BREATHED[0] <= seconds < BREATHED[1]:
+        return None
+    scale, (x0, y0) = breath_scale(width, height), breath_place(width, height)
+    turn, far = math.radians(breath_aim(seconds)), 2 * (width + height)
+    x, y = x0 + PIVOT[0] * scale, y0 + PIVOT[1] * scale
+    thick = 7.5 * min(_part(seconds, (BREATHED[0], BREATHED[0] + 0.15)), 1 - _part(seconds, (BREATHED[1] - 0.15, BREATHED[1])))
+    return ((x + 29 * scale * math.cos(turn), y + 29 * scale * math.sin(turn)),
+            (x + far * math.cos(turn), y + far * math.sin(turn)), (thick + 0.6 * math.sin(seconds * 40)) * scale if thick > 1 else thick * scale)
+
+
+def breath(img, old, new, t):
+    """Footsteps shake old. A giant lizard comes up, its spines light up, and
+    its breath burns old away from new."""
+    img.paste(new if t >= 1 else old)
+    if t <= 0 or t >= 1:
+        return
+    (w, h), seconds, big = img.size, t * BREATH_TIME, 4
+    d = ImageDraw.Draw(img)
+    shake = round(h * breath_shake(seconds))
+    if shake:
+        d.rectangle((0, 0, w, h), fill=0)
+        img.paste(old, (0, shake))
+    letters = Image.new("L", (w * big, h * big), 128)
+    on = ImageDraw.Draw(letters)
+    for strokes, x, y, scale in breath_letters((w, h), seconds):
+        for grow, color in ((1.3 * big, 0), (0, 255)):
+            for stroke in strokes:
+                _solid(on, list(stroke), x * big, (y + shake) * big, scale * big, grow, color, 0.5 * big)
+    _paste_tones(img, letters)
+    if seconds >= SWEEPS[0]:
+        low, high = breath_burnt(seconds)
+        if high - low >= 359.9:
+            img.paste(new)
+        else:
+            wedge, corners = Image.new("1", (w, h)), breath_wedge(w, h, low, high)
+            ImageDraw.Draw(wedge).polygon(corners, fill=1)
+            img.paste(new, (0, 0), wedge)
+            for corner in (corners[1], corners[-1]):
+                d.line((corners[0], corner), fill=0, width=3)
+                d.line((corners[0], corner), fill=1)
+    beam = breath_beam(w, h, seconds)
+    if beam:
+        (ax, ay), (bx, by), thick = beam
+        for grow, color in ((1.5, 0), (0, 1)):
+            _solid(d, [(ax, ay, max(0.5, thick) + grow), (bx, by, max(0.5, thick * 1.5) + grow)], 0, 0, 1, 0, color)
+    sunk = breath_sunk(seconds)
+    if sunk < 125:
+        scale, (x0, y0) = breath_scale(w, h), breath_place(w, h)
+        view = Image.new("L", (w * big, h * big), 128)
+        on, place = ImageDraw.Draw(view), (x0 * big, (y0 + sunk * scale) * big, scale * big)
+        shapes = lizard(seconds)
+        for color, shape in shapes:     # an edge around all of it
+            if isinstance(shape, tuple) and isinstance(shape[0], tuple):
+                line = [(place[0] + x * place[2], place[1] + y * place[2]) for x, y in shape]
+                on.line(line + line[:2], fill=255, width=2 * big, joint="curve")
+            else:
+                _solid(on, shape, *place, big, 255)
+        for color, shape in shapes:
+            _solid(on, shape, *place, 0, 255 if color == "lit" else 0, 0.4 * big)
+        _paste_tones(img, view)
+
+
+def _paste_tones(img, large):
+    """Paste what's dark or light in a larger picture, but not its grey."""
+    small = large.resize(img.size, Image.BOX)
+    img.paste(1, (0, 0), small.point(lambda v: 255 if v > 185 else 0).convert("1"))
+    img.paste(0, (0, 0), small.point(lambda v: 255 if v < 70 else 0).convert("1"))
+
+
+# ------------------------------------------------------------------ gust
+
+def gust_wind(seconds):
+    """How hard it blows, from 0 to 1."""
+    return 0.15 + 0.85 * _smooth((seconds - 2.3) / 0.5) * (1 - _smooth((seconds - 4.2) / 0.7))
+
+
+def gust_scale(width, height):
+    """How large a unit of the one with the umbrella is."""
+    return min(height * (0.8 if width > 2.6 * height else 0.5), width * 0.5) / 118
+
+
+def floater(seconds):
+    """Someone small with an umbrella, as shapes like lizard()'s. 0, 0 is the hand."""
+    flip = _smooth(_part(seconds, FLIPS))
+    swing = 5 * math.sin(seconds * 3.1) - 9 * gust_wind(seconds)
+
+    def canopy(x, y):           # inside out, it's upside down
+        return x * (1 - 0.15 * flip), -40 + (y + 40) * (1 - 2 * flip)
+    dome = [canopy(36 * math.cos(a), -28 - 26 * math.sin(a)) for a in (math.pi * n / 12 for n in range(13))]
+    rim = [canopy(-36 + 72 * n / 12, -28 - (4 if n % 3 else 0)) for n in range(1, 12)]
+    shapes = [("stick", [(0, -58, 1.3), (0, 5, 1.3)]), ("canopy", tuple(dome + rim))]
+    shapes += [("rib", [(*canopy(0, -53), 0.7), (*canopy(x * 0.75, -44), 0.7), (*canopy(x, -29), 0.7)]) for x in (-12, 12)]
+    shapes += [("skin", [(-5 + swing * 0.2, 48, 2.8), (-9 + swing, 62, 2.6)]), ("skin", [(2 + swing * 0.2, 48, 2.8), (1 + swing * 1.3, 61, 2.6)]),
+               ("boot", [(-9 + swing, 62, 3.2), (-6 + swing, 64, 2.8)]), ("boot", [(1 + swing * 1.3, 61, 3.2), (4 + swing * 1.3, 63, 2.8)]),
+               ("dress", ((-7, 24), (2, 24), (12 + swing * 0.5, 50), (-16 + swing * 0.5, 50))),
+               ("hair", (-3, 13, 10.5, 10.5)), ("hair", [(-11, 15, 4), (-17 - swing * 0.6, 23, 2)]),
+               ("skin", (-0.5, 15, 7.5, 7.5)), ("hair", [(-7, 8, 3.5), (4, 7, 3)]),
+               ("hair", (1, 15, 1.2, 1.7)), ("hair", (5, 15, 1.2, 1.7)),
+               ("skin", [(4, 28, 2.6), (8, 14, 2.4), (1, 1, 2.8)])]
+    return shapes
+
+
+def turned_shape(shape, degrees):
+    """One of those, turned around 0, 0."""
+    cos, sin = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+
+    def at(x, y, *more):
+        return (x * cos - y * sin, x * sin + y * cos, *more)
+    if isinstance(shape, tuple) and not isinstance(shape[0], tuple):
+        return at(*shape)       # an oval only moves: they're all nearly round
+    return type(shape)(at(*corner) for corner in shape)
+
+
+def gust_front(width, height, seconds):
+    """Where old starts, as (x, y) from top to bottom. New is left of it."""
+    part = _part(seconds, GUST)
+    return [(width * (-0.15 + 1.3 * part + 0.05 * math.sin(n * 0.8 + seconds * 7)), height * n / 12) for n in range(13)]
+
+
+def gust_leaves(width, height, seconds):
+    """[(corners, which color)] of the leaves in the air."""
+    rng, leaves = random.Random(13), []
+    small = max(2.2, min(width, height) * 0.026)
+    front = _part(seconds, GUST)
+    for n in range(44):
+        at, high, long, phase, turn = rng.random(), rng.random(), rng.uniform(0.8, 1.5), rng.random() * 6, rng.uniform(3, 7)
+        if n < 7:               # on the breeze
+            part = (seconds - 0.1 - at * 1.6) / 2.4
+            x = width * (-0.1 + 1.2 * part)
+        elif n < 25:            # in the gust
+            part = (seconds - 2.5 - at * 1.5) / 0.9
+            x = width * (-0.1 + 1.2 * part)
+        else:                   # along the front
+            part = front
+            x = width * (-0.15 + 1.3 * part + 0.14 * (at - 0.5))
+            high = (n - 25) / 18
+        if not 0 < part < 1:
+            continue
+        y = height * (high + 0.09 * math.sin(phase + part * 7))
+        a, flat = phase + seconds * turn, 0.35 + 0.65 * abs(math.cos(phase + seconds * turn * 0.7))
+        cos, sin, size = math.cos(a), math.sin(a), small * long
+        leaves.append((tuple((x + size * (p * cos - q * flat * sin), y + size * (p * sin + q * flat * cos))
+                             for p, q in ((-1, 0), (-0.35, -0.5), (0.4, -0.42), (1, 0), (0.4, 0.42), (-0.35, 0.5))), n % 3))
+    return leaves
+
+
+def gust_lines(width, height, seconds):
+    """Lines of wind, each a list of (x, y). Some curl at the end."""
+    lines = []
+    for n, (at, high, curl) in enumerate(((2.45, 0.2, 1), (2.65, 0.66, 0), (2.85, 0.4, 1), (3.1, 0.8, 1), (3.3, 0.14, 0), (3.5, 0.55, 1))):
+        part = (seconds - at) / 0.95
+        if not 0 < part < 1:
+            continue
+        points, size = [], min(width, height) * 0.1
+        for k in range(25):
+            u = part * 1.45 - 0.45 + 0.45 * k / 24       # how far along the line this is
+            if not 0 <= u <= 1:
+                continue
+            x, y = width * (1.05 * min(u, 0.75) / 0.75 * (0.8 if curl else 1.05)), height * (high + 0.03 * math.sin(u * 9 + n))
+            if u > 0.75 and curl:
+                a = (u - 0.75) / 0.25 * 5
+                r = size * (1 - a / 7)
+                x, y = x + r * math.sin(a), y - size + r * math.cos(a) + size * a / 7 * 0.3
+            points.append((x, y))
+        if len(points) > 1:
+            lines.append(points)
+    return lines
+
+
+def gust_grass(width, height, seconds):
+    """[((x, y, half the thickness) along a blade, which color)], left to right."""
+    up = _smooth(_part(seconds, GRASS[:2])) * (1 - _smooth(_part(seconds, GRASS[2:])))
+    if up <= 0:
+        return []
+    rng, tall, wind = random.Random(4), min(height * (0.13 if width > 2.6 * height else 0.2), width * 0.22), gust_wind(seconds)
+    gap = tall * 0.17
+    blades = []
+    for n in range(int(width / gap) + 3):
+        x, high = (n - 1 + rng.uniform(-0.4, 0.4)) * gap, tall * rng.uniform(0.5, 1)
+        lean = high * (0.9 * wind + 0.22 * math.sin(seconds * (2 + 6 * wind) - x / width * 7 + rng.random()))
+        foot, tip = height + tall * (1 - up) * 1.1, high * (1 - 0.25 * wind)
+        blades.append(([(x, foot, gap * 0.5), (x + lean * 0.35, foot - tip * 0.6, gap * 0.34), (x + lean, foot - tip, gap * 0.08)], n % 3))
+    return blades
+
+
+def gust_old(size, seconds):
+    """A mask of where old still is, or None if it's everywhere."""
+    if seconds < GUST[0]:
+        return None
+    w, h = size
+    mask = Image.new("1", size)
+    ImageDraw.Draw(mask).polygon([*gust_front(w, h, seconds), (w * 2, h), (w * 2, 0)], fill=1)
+    return mask
+
+
+def gust(img, old, new, t):
+    """Someone floats in under an umbrella. A gust turns it inside out, and
+    takes them, a lot of leaves and old away."""
+    img.paste(new if t >= 1 else old)
+    if t <= 0 or t >= 1:
+        return
+    (w, h), seconds, big = img.size, t * GUST_TIME, 4
+    left = gust_old((w, h), seconds)
+    if left:
+        img.paste(new)
+        moved = Image.new("1", (w, h))
+        moved.paste(old, (round(w * 0.2 * _part(seconds, GUST) ** 2), 0))
+        img.paste(moved, (0, 0), left)
+    view = Image.new("L", (w * big, h * big), 128)
+    on = ImageDraw.Draw(view)
+    for line in gust_lines(w, h, seconds)[::2]:     # there isn't room for all
+        points = [(x * big, y * big) for x, y in line]
+        on.line(points, fill=0, width=3 * big, joint="curve")
+        on.line(points, fill=255, width=big, joint="curve")
+    for blade, _ in gust_grass(w, h, seconds):
+        for grow, color in ((0.8 * big, 0), (0, 255)):
+            _solid(on, blade, 0, 0, big, grow, color, 0.45 * big if color else 0)
+    for leaf, _ in gust_leaves(w, h, seconds)[::2]:
+        points = [(x * big, y * big) for x, y in leaf]
+        on.line(points + points[:2], fill=0, width=2 * big, joint="curve")
+        on.polygon(points, fill=255)
+    x, y, tilt = _between(FLOATS, seconds)
+    if -0.2 < x < 1.25:
+        place = (x * w * big, y * h * big, gust_scale(w, h) * big)
+        shapes = [(color, turned_shape(shape, tilt)) for color, shape in floater(seconds)]
+        for _, shape in shapes:
+            if isinstance(shape, tuple) and isinstance(shape[0], tuple):
+                line = [(place[0] + p * place[2], place[1] + q * place[2]) for p, q in shape]
+                on.line(line + line[:2], fill=0, width=9 * big, joint="curve")
+            else:
+                _solid(on, shape, *place, 4.5 * big, 0)
+        for color, shape in shapes:
+            _solid(on, shape, *place, 0, 0 if color in ("rib", "hair") else 255, 0.4 * big)
+    _paste_tones(img, view)
+
+
 # name: (function, seconds)
 TRANSITIONS = {
     "scroll": (scroll, 2.0),
@@ -1323,6 +1677,8 @@ TRANSITIONS = {
     "katana": (katana, KATANA_TIME),
     "trunk": (trunk, TRUNK_TIME),
     "montage": (montage, MONTAGE_TIME),
+    "breath": (breath, BREATH_TIME),
+    "gust": (gust, GUST_TIME),
 }
 
 # When a module's `shout` appears, as a part of the transition. For any other,

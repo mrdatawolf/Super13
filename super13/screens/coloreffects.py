@@ -790,6 +790,91 @@ def montage(old, new, t):
     return img
 
 
+# ------------------------------------------------------------------ breath
+
+LIZARD = {"edge": (112, 160, 176), "hide": (26, 34, 40), "spine": (62, 78, 88), "lit": (120, 220, 255)}
+BRUSH, BURNING, BEAM_GLOW = (196, 24, 32), (80, 190, 255), (40, 120, 230)
+
+
+def breath(old, new, t):
+    """Footsteps shake old. A giant lizard comes up, its spines light up, and
+    its breath burns old away from new."""
+    if t <= 0 or t >= 1:
+        return (new if t > 0 else old).copy()
+    (w, h), seconds = old.size, t * timing.BREATH_TIME
+    scale, (x0, y0) = timing.breath_scale(w, h), timing.breath_place(w, h)
+    shake = round(h * timing.breath_shake(seconds) / 2) * 2
+    if shake:
+        img = Image.new("RGB", old.size)
+        img.paste(old, (0, shake))
+    else:
+        img = old.copy()
+    d = ImageDraw.Draw(img)
+    for strokes, x, y, size in timing.breath_letters((w, h), seconds):
+        for grow, color in ((3, NIGHT), (0, BRUSH)):
+            for stroke in strokes:
+                timing._solid(d, list(stroke), x, y + shake, size, grow, color)
+    if seconds >= timing.SWEEPS[0]:
+        low, high = timing.breath_burnt(seconds)
+        if high - low >= 359.9:
+            img.paste(new)
+        else:
+            wedge, corners = Image.new("1", (w, h)), timing.breath_wedge(w, h, low, high)
+            ImageDraw.Draw(wedge).polygon(corners, fill=1)
+            img.paste(new, (0, 0), wedge)
+            for corner in (corners[1], corners[-1]):
+                d.line((corners[0], corner), fill=BURNING, width=6)
+    beam = timing.breath_beam(w, h, seconds)
+    if beam:
+        (ax, ay), (bx, by), thick = beam
+        for part, color in ((1.35, BEAM_GLOW), (1, BURNING), (0.5, (255, 255, 255))):
+            timing._solid(d, [(ax, ay, thick * part), (bx, by, thick * 1.5 * part)], 0, 0, 1, 0, color)
+    sunk = timing.breath_sunk(seconds)
+    if sunk < 125:
+        shapes, place = timing.lizard(seconds), (x0, y0 + sunk * scale, scale)
+        for _, shape in shapes:
+            if isinstance(shape, tuple) and isinstance(shape[0], tuple):
+                line = [(place[0] + x * scale, place[1] + y * scale) for x, y in shape]
+                d.line(line + line[:2], fill=LIZARD["edge"], width=5, joint="curve")
+            else:
+                timing._solid(d, shape, *place, 2.5, LIZARD["edge"])
+        for color, shape in shapes:
+            timing._solid(d, shape, *place, 0, LIZARD[color])
+    return img
+
+
+# ------------------------------------------------------------------ gust
+
+FLOATER = {"stick": (92, 62, 44), "canopy": (222, 62, 52), "rib": (160, 34, 34), "skin": (246, 204, 168), "boot": (120, 54, 40),
+           "dress": (250, 206, 74), "hair": (78, 48, 36)}
+LEAVES = ((126, 186, 72), (86, 152, 60), (186, 206, 88))
+BLADES = ((74, 148, 62), (98, 172, 72), (54, 122, 58))
+WIND = (226, 242, 250)
+
+
+def gust(old, new, t):
+    """Someone floats in under an umbrella. A gust turns it inside out, and
+    takes them, a lot of leaves and old away."""
+    if t <= 0 or t >= 1:
+        return (new if t > 0 else old).copy()
+    (w, h), seconds = old.size, t * timing.GUST_TIME
+    left = timing.gust_old((w, h), seconds)
+    img = old.copy() if left is None else Image.composite(old, new, left.convert("L"))
+    d = ImageDraw.Draw(img)
+    for line in timing.gust_lines(w, h, seconds):
+        d.line(line, fill=WIND, width=4, joint="curve")
+    for blade, color in timing.gust_grass(w, h, seconds):
+        timing._solid(d, blade, 0, 0, 1, 0, BLADES[color])
+    for leaf, color in timing.gust_leaves(w, h, seconds):
+        d.polygon(leaf, fill=LEAVES[color])
+    x, y, tilt = timing._between(timing.FLOATS, seconds)
+    if -0.2 < x < 1.25:
+        place = (x * w, y * h, timing.gust_scale(w, h))
+        for color, shape in timing.floater(seconds):
+            timing._solid(d, timing.turned_shape(shape, tilt), *place, 0, FLOATER[color])
+    return img
+
+
 EFFECTS = {"scroll": scroll, "rain": rain, "lightning": lightning, "blossoms": blossoms, "kunai": kunai, "web": web, "webbing": webbing,
            "sand": sand, "speed": speed, "beam": beam, "pullback": pullback, "inscription": inscription,
-           "katana": katana, "trunk": trunk, "montage": montage}
+           "katana": katana, "trunk": trunk, "montage": montage, "breath": breath, "gust": gust}

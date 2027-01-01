@@ -57,6 +57,8 @@ EFFECTS = {
     "katana": (BREATHING, bytes((255, 0, 0)), False),
     "trunk": (BREATHING, GOLD, True),
     "montage": (BREATHING, GOLD, True),
+    "breath": (BREATHING, bytes((20, 140, 255)), False),
+    "gust": (BREATHING, bytes((255, 10, 5)), False),
     "": (BREATHING, GOLD, True),
 }
 

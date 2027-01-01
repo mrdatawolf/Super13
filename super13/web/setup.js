@@ -288,7 +288,9 @@ const CHANGES = { scroll: ["scrolls away", "Scrolling"], rain: ["the rain starts
                   inscription: ["the writing starts", "Letters of fire"],
                   katana: ["someone looks in", "Swordsman"],
                   trunk: ["the trunk slams", "In the trunk"],
-                  montage: ["the trip starts", "Travel montage"] };
+                  montage: ["the trip starts", "Travel montage"],
+                  breath: ["the footsteps start", "Atomic breath"],
+                  gust: ["the breeze starts", "Gust of wind"] };
 
 function setSteps(o) {
   steps = [];
